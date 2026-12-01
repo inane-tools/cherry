@@ -43,3 +43,13 @@ it('follows the server automix endpoint without guessing radio playlist ids', as
   expect(page.endpoint).toEqual({ playlistId: 'RDactual', params: 'server' });
   expect(execute).toHaveBeenLastCalledWith('/next', expect.objectContaining({ videoId: 'seed', playlistId: 'RDactual', params: 'server' }));
 });
+it('drops shared playback contexts when the clients reset (channel switch)', async () => {
+  const raw = { playlistPanelVideoWrapperRenderer: { primaryRenderer: { playlistPanelVideoRenderer: { videoId: 'song', title: { simpleText: 'song' } } } } };
+  execute.mockResolvedValue({ data: raw });
+  await getMusicVideo('song');
+  await getMusicVideo('song');
+  expect(execute.mock.calls.filter(([path]) => path === '/next')).toHaveLength(1);
+  resetInnertubeClient();
+  await getMusicVideo('song');
+  expect(execute.mock.calls.filter(([path]) => path === '/next')).toHaveLength(2);
+});

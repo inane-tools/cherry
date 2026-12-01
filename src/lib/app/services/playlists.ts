@@ -1,11 +1,9 @@
 import { authIdentity } from '$lib/infra/ytmusic/authContext';
 import { get, writable } from 'svelte/store';
-import type { AccountProfile, Playlist, Track } from '$lib/core/models';
+import type { Playlist, Track } from '$lib/core/models';
 import { isLikedPlaylist } from '$lib/core/models';
 import { PlaylistAdditions } from '$lib/core/playlistAdditions';
-import { getActiveChannel, getHomePage, getLibraryPlaylists, getPlaylistMeta, streamCollectionTracks } from '$lib/infra/ytmusic/InnertubeClient';
-import { withHomeProfile } from '$lib/core/listenAgain';
-import type { HomeSection, HomeFilter } from '$lib/infra/ytmusic/rawHome';
+import { getActiveChannel, getLibraryPlaylists, getPlaylistMeta, streamCollectionTracks } from '$lib/infra/ytmusic/InnertubeClient';
 import { cacheClear } from '$lib/infra/storage/cache';
 import { authStore } from './auth';
 import { initChannel } from './account';
@@ -15,15 +13,15 @@ import { playTracks, playTracksShuffled } from './player';
 import { rememberPlaylist } from './playlistShortcuts';
 import { capturePlaylistAccount, playlistAccountRevision } from './playlistAccount';
 import { activeChannelStore } from './channelProfile';
+import { homeSectionsStore, loadHome, resetHomeFeed } from './homeFeed';
+
+// The home feed lives in homeFeed.ts; this stays its public import.
+export {
+  homeSectionsStore, homeLoading, homeContinuationStore, homeMoreLoading, homeMoreError, homeFiltersStore, homeFilterStore,
+  loadHome, loadMoreHome, refreshHome, selectHomeFilter,
+} from './homeFeed';
 
 export const playlistStore = writable<Playlist[]>([]);
-export const homeSectionsStore = writable<HomeSection[]>([]);
-export const homeLoading = writable(false);
-export const homeContinuationStore = writable<string | null>(null);
-export const homeMoreLoading = writable(false);
-export const homeMoreError = writable('');
-export const homeFiltersStore = writable<HomeFilter[]>([]);
-export const homeFilterStore = writable<HomeFilter | null>(null);
 export const libraryLoading = writable(false);
 export const libraryError = writable<string | null>(null);
 
@@ -36,11 +34,6 @@ export const openPlaylistHeaderLoading = writable(false);
 export const openPlaylistError = writable<string | null>(null);
 
 let inflight: Promise<void> | null = null;
-let homeInflight: Promise<void> | null = null;
-let moreInflight: Promise<void> | null = null;
-let homeGeneration = 0;
-let homeProfile: AccountProfile | null = null;
-const homeTokens = new Set<string>();
 let generation = 0;
 let lastArtworkRefresh = -Infinity;
 let reloadSequence = 0;
@@ -123,18 +116,8 @@ function invalidateLoads(): number {
   removedOpenTracks.clear();
   removedOpenEntries.clear();
   inflight = null;
-  homeInflight = null;
-  moreInflight = null;
-  homeGeneration++;
-  homeProfile = null;
-  homeFilterStore.set(null);
-  homeFiltersStore.set([]);
-  homeTokens.clear();
-  homeContinuationStore.set(null);
-  homeMoreLoading.set(false);
-  homeMoreError.set('');
+  resetHomeFeed();
   libraryLoading.set(false);
-  homeLoading.set(false);
   openPlaylistLoading.set(false);
   openPlaylistHeaderLoading.set(false);
   return generation;
@@ -185,97 +168,6 @@ export function loadLibrary(): Promise<void> {
     }
   })();
   return inflight;
-}
-
-/** Loads the real YouTube Music home feed for the active channel. */
-export function loadHome(): Promise<void> {
-  const session = get(authStore);
-  if (!session) {
-    homeSectionsStore.set([]);
-    return Promise.resolve();
-  }
-  if (homeInflight) return homeInflight;
-  const id = generation;
-  const homeId = ++homeGeneration;
-  let channel: string | undefined;
-  const stale = () => id !== generation || homeId !== homeGeneration || authIdentity(get(authStore)) !== authIdentity(session)
-    || (channel !== undefined && channel !== getActiveChannel());
-  homeInflight = (async () => {
-    homeLoading.set(true);
-    try {
-      const profile = await initChannel();
-      if (stale()) return;
-      channel = getActiveChannel();
-      const page = await getHomePage(session, undefined, get(homeFilterStore));
-      if (stale()) return;
-      homeProfile = profile;
-      homeSectionsStore.set(withHomeProfile(page.sections, profile));
-      homeTokens.clear();
-      homeContinuationStore.set(page.continuation);
-      homeMoreError.set('');
-      if (page.filters?.length) homeFiltersStore.set(page.filters);
-    } catch (e) {
-      if (stale()) return;
-      // eslint-disable-next-line no-console
-      console.error('[cherry] home feed failed:', e);
-      homeSectionsStore.set([]);
-    } finally {
-      if (id === generation && homeId === homeGeneration) {
-        homeLoading.set(false);
-        homeInflight = null;
-      }
-    }
-  })();
-  return homeInflight;
-}
-
-/** Load another feed page on demand; discard responses from an old account. */
-export function loadMoreHome(): Promise<void> {
-  const session = get(authStore);
-  const token = get(homeContinuationStore);
-  if (!session || !token || homeTokens.has(token)) return Promise.resolve();
-  if (moreInflight) return moreInflight;
-  const id = generation;
-  const homeId = homeGeneration;
-  const channel = getActiveChannel();
-  const stale = () => id !== generation || homeId !== homeGeneration || authIdentity(get(authStore)) !== authIdentity(session) || getActiveChannel() !== channel;
-  homeMoreLoading.set(true);
-  homeMoreError.set('');
-  let run: Promise<void> | undefined;
-  run = (async () => {
-    try {
-      const page = await getHomePage(session, token, get(homeFilterStore));
-      if (stale()) return;
-      homeTokens.add(token);
-      const key = (section: HomeSection) => JSON.stringify([section.title, section.cards.map((c) => c.browseId), section.songs.map((s) => s.videoId)]);
-      homeSectionsStore.update((sections) => {
-        const seen = new Set(sections.map(key));
-        return withHomeProfile([...sections, ...page.sections.filter((section) => { const identity = key(section); if (seen.has(identity)) return false; seen.add(identity); return true; })], homeProfile);
-      });
-      homeContinuationStore.set(page.continuation && !homeTokens.has(page.continuation) && homeTokens.size < 20 ? page.continuation : null);
-    } catch { if (!stale()) homeMoreError.set('Could not load more recommendations. Try again.'); }
-    finally { if (!stale()) homeMoreLoading.set(false); if (moreInflight === run) moreInflight = null; }
-  })();
-  moreInflight = run;
-  return run;
-}
-
-export function refreshHome(): Promise<void> {
-  cacheClear(`home:${getActiveChannel()}:`);
-  return loadHome();
-}
-
-export function selectHomeFilter(filter: HomeFilter | null): Promise<void> {
-  homeGeneration++;
-  homeInflight = null;
-  moreInflight = null;
-  homeTokens.clear();
-  homeContinuationStore.set(null);
-  homeMoreLoading.set(false);
-  homeMoreError.set('');
-  homeFilterStore.set(filter);
-  homeSectionsStore.set([]);
-  return loadHome();
 }
 
 /**

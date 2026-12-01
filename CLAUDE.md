@@ -24,11 +24,23 @@ The test baseline is in docs/STATUS.md. Keep it green.
   Its tests are `*.test.mjs` and run with `node --test`.
 - `src/lib/desktop/`: renderer adapters over `window.cherryDesktop` (IPC).
 - `src/lib/infra/`: `ytmusic/` (InnertubeClient, raw*/mappers, decipher
-  worker, media proxy) and `storage/` (settings, cache).
+  worker, media proxy) and `storage/` (settings, cache). `InnertubeClient.ts`
+  is only the public re-export; the code is in `innertube.ts` (client core),
+  `streams`, `search`, `library`, `pages`, `playlistEdits` and `tracks`.
+  Import from `InnertubeClient` outside `ytmusic/`. `rawHome.ts` re-exports
+  `rawPageHeader.ts` and the shared scan helpers in `rawScan.ts`.
 - `src/lib/core/`: pure UI-free logic (models, layout, filters).
 - `src/lib/app/services/`: app state and behaviour (player, queue, playlists,
-  auth, scrobble, sleepTimer, settings, theme …).
-- `src/lib/ui/`: `views/`, `chrome/` (PlayerBar, Sidebar, Queue), `components/`.
+  auth, scrobble, sleepTimer, settings, theme …). The player is `player.ts`
+  (media element, `loadCurrent`/`loadGeneration`, controls; the public import),
+  `playerState.ts` (stores), `mediaHandoff.ts` (keeping the previous element
+  until the next plays) and `osStatus.ts` (OS media session, Discord, pause
+  clear, window title). The home feed is `homeFeed.ts`, re-exported by
+  `playlists.ts`.
+- `src/lib/ui/`: `views/`, `chrome/` (PlayerBar with CompactPlayer and VolumeControl; Sidebar with
+  SidebarRow, SidebarFolder and `sidebarDrag.ts`; Queue), `components/`.
+  `SettingsView.svelte` owns the section chips and open state; each section
+  is a component in `views/settings/` (Account, Appearance, Player, …).
 - `tests/ui/`: component tests (`vitest.ui.config.ts`).
 - `scripts/`: dev runner, icon generation, release publisher.
 - `build/`: packaging assets and the Flatpak metainfo XML.
@@ -51,7 +63,7 @@ The test baseline is in docs/STATUS.md. Keep it green.
   single `desktop:invoke` handler.
 - Update `CHANGELOG.md` (Keep a Changelog) for user-visible fixes.
 - After changing Settings structure, check the smoke-test selectors in
-  `electron/main.mjs`. Its macOS-only branch clicks Settings UI, and Windows
+  `electron/smoke.mjs`. Its macOS-only branch clicks Settings UI, and Windows
   `npm run test:smoke` does not run it.
 
 ## Releasing (docs/RELEASING.md)

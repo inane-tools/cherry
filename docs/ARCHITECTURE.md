@@ -14,6 +14,7 @@ Platform details, the security rules and the manual checklists are in
 │ updates.mjs   electron-updater (Windows/AppImage), manual on macOS    │
 │ lastfm, discord, mpris (Linux), taskbar, jump-list, macos, tray …     │
 │ migration.mjs / legacy-credentials.*  import from the Tauri-era app   │
+│ smoke.mjs     packaged smoke test, imported only with --smoke-test    │
 └──────────────▲──────────────────────────────────────────────────────────┘
                │ ipcMain.handle('desktop:invoke', command, args) + events
 ┌──────────────┴── preload.cjs (sandboxed, contextBridge) ───────────────┐
@@ -24,13 +25,16 @@ Platform details, the security rules and the manual checklists are in
 │ lib/desktop   typed adapters over cherryDesktop (invoke, store,       │
 │               window, media session, opener)                          │
 │ lib/infra     ytmusic/ InnertubeClient + raw*/mappers (YouTube Music  │
-│               API), evaluator (decipher Web Worker), mediaProxy;      │
+│               API; InnertubeClient re-exports innertube, streams,     │
+│               search, library, pages, playlistEdits, tracks),         │
+│               evaluator (decipher Web Worker), mediaProxy;            │
 │               storage/ settingsRepo, cache                            │
 │ lib/core      pure, UI-free logic (models, layout, filters, errors)   │
 │ lib/app/services  app state + behaviour (player, queue, playlists,    │
 │               auth, scrobble, sleepTimer, settings, theme …)          │
-│ lib/ui        views/, chrome/ (PlayerBar, Sidebar, Queue…),           │
-│               components/, actions/                                   │
+│ lib/ui        views/ (settings/ = one component per Settings section),│
+│               chrome/ (PlayerBar, Sidebar, Queue…), components/,      │
+│               actions/                                                │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
