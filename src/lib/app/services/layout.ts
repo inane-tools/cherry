@@ -16,6 +16,8 @@ export const sidebarDrawerOpen = writable(false);
 export const playerExpanded = writable(false);
 /** Measured compact player height, shared by both floating rails. */
 export const compactPlayerHeight = writable(88);
+/** Gap (px) between the compact player and the window's bottom edge. */
+export const COMPACT_PLAYER_INSET = 8;
 export const expandedPlayerPanel = writable<'art' | 'lyrics' | 'queue'>('art');
 
 export function closeSidebarDrawer(): void {

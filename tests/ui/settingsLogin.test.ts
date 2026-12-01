@@ -1,8 +1,9 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import SettingsView from '../../src/lib/ui/views/SettingsView.svelte';
 import { settingsStore } from '../../src/lib/app/services/settings';
-import { beginYtmLogin, cancelYtmLogin, finishYtmLogin, pollYtmStatus } from '../../src/lib/app/services/auth';
+import { authStore, beginYtmLogin, cancelYtmLogin, finishYtmLogin, pollYtmStatus } from '../../src/lib/app/services/auth';
+import { clearAllData, formatCacheSize } from '../../src/lib/app/services/maintenance';
 import { DEFAULT_SETTINGS } from '../../src/lib/infra/storage/settingsRepo';
 
 // Build-time constants that Vite defines for the app bundle.
@@ -76,4 +77,29 @@ it('ignores a login poll that resolves after Cancel', async () => {
   await settle();
   expect(target.textContent).toContain('Sign in to YouTube Music in the opened window.');
   expect(target.textContent).not.toContain('Account detected');
+});
+
+// Account and Data are separate components; Settings links them.
+describe('links between Account and Data sections', () => {
+  beforeEach(() => { authStore.set({ cookie: 'SID=x' } as never); flushSync(); });
+  afterEach(() => { authStore.set(null); });
+
+  it('refreshes the local data size after signing out', async () => {
+    vi.mocked(formatCacheSize).mockResolvedValue('12 MB');
+    button('Sign out').click();
+    await settle();
+    expect(target.textContent).toContain('Signed out.');
+    expect(target.textContent).toContain('12 MB');
+  });
+
+  it('clears the account message when everything is cleared', async () => {
+    button('Sign out').click();
+    await settle();
+    expect(target.textContent).toContain('Signed out.');
+    vi.mocked(clearAllData).mockResolvedValue({ removed: [], locked: [] } as never);
+    button('Clear everything').click();
+    await settle();
+    expect(target.textContent).toContain('Nothing left to clear.');
+    expect(target.textContent).not.toContain('Signed out.');
+  });
 });

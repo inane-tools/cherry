@@ -9,7 +9,7 @@ vi.mock('./auth', async () => ({ authStore: (await import('svelte/store')).writa
 vi.mock('$lib/infra/ytmusic/InnertubeClient', () => ({ getAudioStream: vi.fn(async () => ({ track: {}, stream: { url: 'https://media.test/song', mimeType: 'audio/mp4' } })), getInnertube: vi.fn(async () => ({})), prefetchAudioStream: vi.fn() }));
 vi.mock('./queuePersistence', () => ({ rememberPosition: vi.fn(), restoreQueue: vi.fn(), watchQueue: vi.fn() }));
 vi.mock('./theme', () => ({ applyArtworkTheme: vi.fn(), resetArtworkTheme: vi.fn() }));
-import { playerStore, refreshDiscord, stopPlayback, startPresenceKeepAlive, restorePlayback, playTracks, toggle } from './player';
+import { playerStore, refreshDiscord, stopPlayback, startPresenceKeepAlive, restorePlayback, playTracks, toggle, seekTo } from './player';
 import { restoreQueue } from './queuePersistence';
 import { setQueue } from './queue';
 import { settingsStore } from './settings';
@@ -84,4 +84,23 @@ it('keeps restored startup metadata off Discord until the audio actually plays',
   await flush();
   await vi.advanceTimersByTimeAsync(4101);
   expect(invoke).toHaveBeenCalledWith('discord_set_presence', expect.objectContaining({ payload: expect.objectContaining({ videoId: track.videoId, isPlaying: true }) }));
+});
+
+it('pushes the new position once after a burst of seeks', async () => {
+  await stopPlayback();
+  await playTracks([track]);
+  await flush();
+  await vi.advanceTimersByTimeAsync(4101);
+  invoke.mockClear();
+  seekTo(30);
+  await vi.advanceTimersByTimeAsync(100);
+  seekTo(42);
+  await vi.advanceTimersByTimeAsync(349);
+  expect(invoke.mock.calls.some(([cmd]) => cmd === 'media_now_playing')).toBe(false);
+  await vi.advanceTimersByTimeAsync(2);
+  const pushes = invoke.mock.calls.filter(([cmd]) => cmd === 'media_now_playing');
+  expect(pushes).toHaveLength(1);
+  expect(pushes[0][1]).toMatchObject({ info: { positionSecs: 42 } });
+  await vi.advanceTimersByTimeAsync(4101);
+  expect(invoke).toHaveBeenCalledWith('discord_set_presence', expect.objectContaining({ payload: expect.objectContaining({ positionSecs: 42 }) }));
 });

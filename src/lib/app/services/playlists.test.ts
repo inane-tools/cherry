@@ -160,6 +160,23 @@ describe('account and channel loads', () => {
     expect(get(service.homeSectionsStore)).toEqual([section('focus')]);
     expect(get(service.homeContinuationStore)).toBeNull();
   });
+
+  it('drops a Home page that was still loading more when the account reloads on the same channel', async () => {
+    // Only the reload's reset of the home feed can catch this: the session and
+    // channel are unchanged, so the request's own checks still pass.
+    const more = deferred<Awaited<ReturnType<typeof api.getHomePage>>>();
+    vi.mocked(api.getHomePage).mockResolvedValueOnce({ sections: [section('first')], continuation: 'next' }).mockReturnValueOnce(more.promise);
+    await service.loadHome();
+    const pending = service.loadMoreHome();
+    await settle();
+    expect(get(service.homeMoreLoading)).toBe(true);
+    await service.reloadAll();
+    expect(get(service.homeMoreLoading)).toBe(false);
+    more.resolve({ sections: [section('stale')], continuation: 'later' });
+    await pending;
+    expect(get(service.homeSectionsStore)).toEqual([section('new')]);
+    expect(get(service.homeContinuationStore)).toBeNull();
+  });
   it('does not append streamed playlist pages after sign-out', async () => {
     const song = (videoId: string): Track => ({ videoId, title: videoId, artists: [], thumbnails: [] });
     const stream = deferred<Track[]>();
