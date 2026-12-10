@@ -26,7 +26,7 @@ vi.mock('$lib/app/services/theme', () => ({ applyCustomAccent: vi.fn(), previewC
 vi.mock('$lib/app/services/playlistEdit', () => ({ setDefaultPlaylist: vi.fn() }));
 vi.mock('$lib/app/services/addablePlaylists', async () => ({ addablePlaylistsStore: (await import('svelte/store')).writable([]), loadAddablePlaylists: vi.fn() }));
 vi.mock('$lib/app/services/lastfm', () => ({ beginAuth: vi.fn(), completeAuth: vi.fn() }));
-vi.mock('$lib/app/services/devtools', () => ({ openDevTools: vi.fn(), reloadFrontend: vi.fn(), toggleDeveloperOptions: vi.fn() }));
+vi.mock('$lib/app/services/devtools', () => ({ openDevTools: vi.fn(), reloadFrontend: vi.fn() }));
 vi.mock('$lib/app/services/player', async () => ({ playerStore: (await import('svelte/store')).writable({ track: null }), refreshDiscord: vi.fn() }));
 vi.mock('$lib/app/services/maintenance', () => ({ clearAllData: vi.fn(), clearCache: vi.fn(), formatCacheSize: vi.fn(async () => '0 B') }));
 vi.mock('$lib/app/services/platform', async (original) => ({ ...(await original<object>()), isDesktop: () => true }));
@@ -76,7 +76,7 @@ it('ignores a login poll that resolves after Cancel', async () => {
   button('Sign in with YouTube Music').click();
   await settle();
   expect(target.textContent).toContain('Sign in to YouTube Music in the opened window.');
-  expect(target.textContent).not.toContain('Account detected');
+  expect(target.textContent).not.toContain('Account found');
 });
 
 // Account and Data are separate components; Settings links them.

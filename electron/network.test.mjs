@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fetchAllowed, apiHeaders, createApiFetch, createMediaFetch } from './network.mjs';
+import { EventEmitter } from 'node:events';
+import { Readable } from 'node:stream';
+import { fetchAllowed, apiHeaders, createApiFetch, createMediaFetch, createMediaRelay } from './network.mjs';
 const media = 'https://rr1.googlevideo.com/video?sig=a%2Bb';
 
 test('API requests use Chromium while preserving explicit session identity and request bodies', async () => {
@@ -144,4 +146,43 @@ test('an interrupted body rejects consumption and a later request can still succ
   await assert.rejects(response.arrayBuffer(), /Connection closed/);
   const next = await fetchAllowed(media, {}, true, { fetchImpl: async () => new Response('ok') });
   assert.equal(await next.text(), 'ok');
+});
+
+/** Electron's `net` as the media relay meets it: googlevideo answers the first
+ * server with a 302 to another one. `fetch` in manual-redirect mode throws, as
+ * Electron's does; `request` reports the redirect like a ClientRequest. */
+function redirectingNet() {
+  const first = 'https://rr5---sn-first.googlevideo.com/videoplayback?itag=18';
+  const second = 'https://rr2---sn-second.googlevideo.com/videoplayback?itag=18';
+  const requested = [];
+  return {
+    first, requested,
+    fetch: async () => { throw new Error('Redirect was cancelled'); },
+    request(options) {
+      requested.push(options.url);
+      const req = new EventEmitter();
+      const headers = {};
+      req.setHeader = (name, value) => { headers[name.toLowerCase()] = value; };
+      req.write = () => {};
+      req.abort = () => {};
+      req.end = () => setImmediate(() => {
+        if (options.url === first) { req.emit('redirect', 302, 'GET', second, {}); return; }
+        const body = Readable.from([Buffer.from([0, 0, 0, 24])]);
+        Object.assign(body, { statusCode: 206, statusMessage: 'Partial Content',
+          headers: { 'content-type': 'video/mp4', 'content-range': 'bytes 0-3/4', range: headers.range } });
+        req.emit('response', body);
+        req.emit('close');
+      });
+      return req;
+    },
+  };
+}
+
+test('the media relay follows a googlevideo redirect to the next server', async () => {
+  const net = redirectingNet();
+  const response = await createMediaRelay(net)(net.first, { headers: { range: 'bytes=0-' } });
+  assert.equal(response.status, 206);
+  assert.equal(response.headers.get('content-type'), 'video/mp4');
+  assert.equal((await response.arrayBuffer()).byteLength, 4);
+  assert.deepEqual(net.requested, [net.first, 'https://rr2---sn-second.googlevideo.com/videoplayback?itag=18']);
 });

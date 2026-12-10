@@ -86,7 +86,7 @@
   </div>
   <div class="mt-3 flex flex-wrap items-center gap-2">
     <button
-      class="flex items-center gap-2 rounded-lg bg-white/[0.06] h-8 px-3 text-[11px] font-semibold text-zinc-300 transition-colors hover:bg-white/[0.1] hover:text-white disabled:opacity-40"
+      class="cherry-settings-button"
       disabled={clearing || clearingCache}
       onclick={clearCacheOnly}
     >
@@ -94,7 +94,7 @@
       {clearingCache ? 'Clearing…' : 'Clear cache'}
     </button>
     <button
-      class="flex items-center gap-2 rounded-lg bg-rose-500/10 h-8 px-3 text-[11px] font-semibold text-rose-300 transition-colors hover:bg-rose-500/20 disabled:opacity-40"
+      class="cherry-settings-button" data-tone="danger"
       disabled={clearing || clearingCache}
       onclick={clearData}
     >

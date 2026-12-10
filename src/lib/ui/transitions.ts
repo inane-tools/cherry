@@ -37,3 +37,17 @@ export function slide(node: Element, options: Parameters<typeof nativeSlide>[1] 
 export function flip(node: Element, rects: Parameters<typeof nativeFlip>[1], options: Parameters<typeof nativeFlip>[2] = {}) {
   return respectMotion(nativeFlip(node, rects, { duration: 220, easing: cubicOut, ...options }));
 }
+
+/** Video captions: a new "next" line comes up from below and fades in on
+ *  its own (the line above it moves by its own role transform); a line
+ *  leaving the window (by then already faded, or skipped by a seek) fades. */
+export function captionIn(_node: Element, { duration = 380, distance = 22 } = {}) {
+  return respectMotion({ duration, easing: cubicOut, css: (t: number, u: number) => `
+    transform: translateY(${u * distance}px);
+    opacity: ${t};
+  ` });
+}
+
+export function captionOut(_node: Element, { duration = 200 } = {}) {
+  return respectMotion({ duration, easing: cubicOut, css: (t: number) => `opacity: ${t};` });
+}

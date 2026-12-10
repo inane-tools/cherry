@@ -2,6 +2,7 @@
   import ShelfSkeleton from '$lib/ui/components/ShelfSkeleton.svelte';
   import { fade } from '$lib/ui/transitions';
   import EntityHeader from '$lib/ui/components/EntityHeader.svelte';
+  import CollectionHeading from '$lib/ui/components/CollectionHeading.svelte';
   import { openContextMenu } from '$lib/app/services/contextMenu';
   import { artistMenu } from '$lib/app/services/menus';
   import {
@@ -37,20 +38,9 @@
   {#if !artist}
     <p class="text-[13px] text-zinc-500">No artist selected.</p>
   {:else}
-    <EntityHeader {thumbnails} banner={data?.banner ?? []} condensed loading={$artistLoading} actions={false} round fallbackIcon="ph-duotone ph-user"
+    <EntityHeader {thumbnails} banner={data?.banner ?? []} loading={$artistLoading} actions={false} round fallbackIcon="ph-duotone ph-user"
       onContextMenu={(event) => openContextMenu(event, artistMenu({ name, browseId: artist?.browseId, thumbnails }))}>
-      <div class="min-w-0">
-        <div class="w-fit rounded-full bg-white/[0.06] px-3 py-0.5 text-[10px] font-semibold text-zinc-300">Artist</div>
-        <h1 class="mt-2 line-clamp-2 text-2xl font-extrabold tracking-tight text-white sm:text-4xl">
-          {name}
-        </h1>
-        {#if data?.subtitle}<p class="mt-1.5 text-[12px] text-zinc-400">{data.subtitle}</p>{/if}
-        {#if data?.description}
-          <p class="mt-3 line-clamp-3 max-w-3xl whitespace-pre-line text-[12px] leading-relaxed text-zinc-400" title={data.description}>
-            {data.description.slice(0, 700)}{data.description.length > 700 ? '…' : ''}
-          </p>
-        {/if}
-      </div>
+      <CollectionHeading kind="Artist" title={name} meta={data?.subtitle ? [data.subtitle] : []} description={data?.description ?? ''} />
     </EntityHeader>
 
     {#if $artistLoading && sections.length === 0}

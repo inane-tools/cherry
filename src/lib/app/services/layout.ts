@@ -16,9 +16,17 @@ export const sidebarDrawerOpen = writable(false);
 export const playerExpanded = writable(false);
 /** Measured compact player height, shared by both floating rails. */
 export const compactPlayerHeight = writable(88);
-/** Gap (px) between the compact player and the window's bottom edge. */
-export const COMPACT_PLAYER_INSET = 8;
-export const expandedPlayerPanel = writable<'art' | 'lyrics' | 'queue'>('art');
+/** Gap (px) between the compact player and the window's bottom edge: none,
+ *  it is a flush full-width bar like the title bar. */
+export const COMPACT_PLAYER_INSET = 0;
+export type PlayerPanel = 'art' | 'lyrics' | 'queue';
+/** The big player's current view. The user's own pick is also saved
+ *  (playerPanel.ts); automatic switches only change this. */
+export const expandedPlayerPanel = writable<PlayerPanel>('art');
+/** The big player's view tabs sit in a row under the title bar, because the
+ *  bar is too narrow for them (Titlebar measures, `playerTabsFit.ts`); the
+ *  player then starts below that row. */
+export const playerTabsBelow = writable(false);
 
 export function closeSidebarDrawer(): void {
   sidebarDrawerOpen.set(false);

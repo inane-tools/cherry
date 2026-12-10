@@ -7,6 +7,7 @@ import { authStore } from './auth';
 import { activeChannelStore } from './account';
 import { settingsStore, updateSettings } from './settings';
 import { playerExpanded, expandedPlayerPanel } from './layout';
+import { queuePanelTab, queueSidebarVisible } from './queueSidebar';
 
 export const lyricsStore = writable<{ status: 'idle' | 'loading' | 'ready' | 'missing' | 'error'; data: Lyrics | null }>({ status: 'idle', data: null });
 export function activeLyricAt(lyrics: Lyrics | null, seconds: number): number {
@@ -21,34 +22,60 @@ export function activeLyricAt(lyrics: Lyrics | null, seconds: number): number {
 }
 let toggleWrites = Promise.resolve();
 export function toggleLyrics(): void {
-  if (get(videoMode)) return;
   // Read after the prior save completes, so quick clicks don't both save the
   // same stale value. Visibility changes no longer restart the lyrics lookup.
   toggleWrites = toggleWrites.then(async () => {
-    if (!get(videoMode)) await updateSettings({ lyricsEnabled: !get(settingsStore).lyricsEnabled });
+    await updateSettings({ lyricsEnabled: !get(settingsStore).lyricsEnabled });
   }).catch(() => {});
 }
 let retry = () => {};
 export function retryLyrics(): void { retry(); }
+/** The same lines with their timing dropped (it belongs to another cut). */
+function withoutTiming(lyrics: Lyrics): Lyrics {
+  return { ...lyrics, synced: false, lines: lyrics.lines.map(line => ({ text: line.text })) };
+}
+
 export function startLyrics(): () => void {
   let key = ''; let generation = 0; let cookie = '';
   const cache = new Map<string, Lyrics | null>();
   const providerCache = new Map<string, Lyrics | null>();
+  // Latest store values, kept from the subscriptions below: sync runs on every
+  // playback tick, and get() would subscribe and unsubscribe each store (and
+  // recompute the derived ones) every time.
+  let auth = get(authStore);
+  let state = get(playerStore);
+  let settings = get(settingsStore);
+  let watchingVideo = get(videoMode);
+  let expanded = get(playerExpanded);
+  let panel = get(expandedPlayerPanel);
+  let pinned = get(queueSidebarVisible);
+  let tab = get(queuePanelTab);
+  let ready = false;
   function sync(force = false) {
-    const session = get(authStore);
+    if (!ready) return;
+    // Fixed for this call: the load below runs on after later ticks.
+    const session = auth;
+    const video = watchingVideo;
     if (cookie !== (session?.cookie ?? '')) {
       cache.clear(); providerCache.clear(); cookie = session?.cookie ?? ''; key = ''; generation++;
       lyricsStore.set({ status: 'idle', data: null });
     }
-    const state = get(playerStore);
     const track = state.track;
     const videoId = track?.videoId;
-    const settings = get(settingsStore);
     const duration = state.durationSeconds || track?.durationSeconds || 0;
-    const lookup = settings.lyricsLookupEnabled !== false && !state.isLive;
-    const watching = !get(videoMode) && (settings.lyricsEnabled || settings.playerShowLyrics !== false
-      || (get(playerExpanded) && get(expandedPlayerPanel) === 'lyrics'));
-    const next = watching && session && videoId ? `${getActiveChannel()}:${videoId}:${lookup ? Math.round(duration) : 'yt'}` : '';
+    // LRCLIB first (more timed lyrics; it only gets title, artist and length),
+    // then YouTube Music. Live streams have no fixed length to match.
+    const lookup = !state.isLive;
+    // A music video often runs longer than the album track (intro, skit,
+    // outro), so lyrics timed to the song would drift. In video mode only
+    // LRCLIB's synced lyrics keep their timing, and lookupLyrics accepts those
+    // only when their length is within 2s of the video's (`duration` here).
+    // Otherwise the song's lyrics come through untimed: no captions, but they
+    // can be read in the Lyrics view over the video.
+    const watching = (settings.lyricsEnabled || settings.playerShowLyrics !== false
+      || (expanded && (panel === 'lyrics' || (video && settings.videoLyrics !== false)))
+      || (pinned && tab === 'lyrics'));
+    const next = watching && session && videoId ? `${getActiveChannel()}:${videoId}:${lookup ? Math.round(duration) : 'yt'}${video ? ':video' : ''}` : '';
     if (!force && next === key) return;
     key = next; const id = ++generation;
     if (!next || !session || !videoId) { lyricsStore.set({ status: 'idle', data: null }); return; }
@@ -57,11 +84,22 @@ export function startLyrics(): () => void {
     }
     lyricsStore.set({ status: 'loading', data: null });
     const load = async () => {
+      if (video) {
+        const timed = lookup && track ? await lookupLyrics(track, duration).catch(() => null) : null;
+        if (id !== generation) return null;
+        if (timed) return timed; // timed to the video, or plain
+        const song = await fromProvider();
+        return song ? withoutTiming(song) : null;
+      }
       if (lookup && track) {
         const preferred = await lookupLyrics(track, duration).catch(() => null);
         if (id !== generation) return null;
         if (preferred) return preferred;
       }
+      return fromProvider();
+    };
+    /** YouTube Music's lyrics for this entry (cached per channel and video). */
+    const fromProvider = async (): Promise<Lyrics | null> => {
       let data: Lyrics | null = null;
       let failure: unknown;
       const providerKey = `${getActiveChannel()}:${videoId}`;
@@ -86,6 +124,18 @@ export function startLyrics(): () => void {
     }).catch(() => { if (id === generation) lyricsStore.set({ status: 'error', data: null }); });
   }
   retry = () => sync(true);
-  const stops = [playerStore, authStore, settingsStore, activeChannelStore, videoMode, playerExpanded, expandedPlayerPanel].map(store => store.subscribe(() => sync()));
+  const stops = [
+    playerStore.subscribe(value => { state = value; sync(); }),
+    authStore.subscribe(value => { auth = value; sync(); }),
+    settingsStore.subscribe(value => { settings = value; sync(); }),
+    activeChannelStore.subscribe(() => sync()),
+    videoMode.subscribe(value => { watchingVideo = value; sync(); }),
+    playerExpanded.subscribe(value => { expanded = value; sync(); }),
+    expandedPlayerPanel.subscribe(value => { panel = value; sync(); }),
+    queueSidebarVisible.subscribe(value => { pinned = value; sync(); }),
+    queuePanelTab.subscribe(value => { tab = value; sync(); }),
+  ];
+  ready = true;
+  sync();
   return () => { generation++; stops.forEach(stop => stop()); cache.clear(); providerCache.clear(); retry = () => {}; };
 }

@@ -12,10 +12,13 @@
   export let artists: ArtistRef[] = [];
   /** Extra classes for the wrapping span (truncation, colour, …). */
   export let textClass = '';
+  /** Called after an artist page opens (a popup closes itself). */
+  export let onNavigate: () => void = () => {};
 
   function open(artist: ArtistRef, event: MouseEvent): void {
     event.stopPropagation();
     openArtist(artist);
+    onNavigate();
   }
 </script>
 

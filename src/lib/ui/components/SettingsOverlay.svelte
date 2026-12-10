@@ -46,7 +46,7 @@
         <i class="ph ph-x text-xl"></i>
       </button>
       <div use:overlayScrollbar class="cherry-overlay-scroll min-h-0 flex-1 p-6">
-        <SettingsView />
+        <SettingsView dialog />
       </div>
     </div>
   </div>

@@ -87,6 +87,17 @@ export function dominantColour(data: Uint8ClampedArray): Rgb | null {
   return { r: best.r / best.weight, g: best.g / best.weight, b: best.b / best.weight };
 }
 
+/** Plain average of the opaque pixels: what a region actually looks like,
+ *  unlike `dominantColour`, which picks the most vivid hue for an accent. */
+export function meanColour(data: Uint8ClampedArray): Rgb | null {
+  let r = 0, g = 0, b = 0, count = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] < 128) continue;
+    r += data[i]; g += data[i + 1]; b += data[i + 2]; count++;
+  }
+  return count ? { r: r / count, g: g / count, b: b / count } : null;
+}
+
 /** Clamp into the useful range for an accent on a near-black UI. */
 export function vividify({ r, g, b }: Rgb): Rgb {
   const clamp = (n: number, min: number) => Math.max(min, Math.min(255, n));

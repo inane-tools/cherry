@@ -10,7 +10,7 @@
     playlistStore,
   } from '$lib/app/services/playlists';
   import { go, pageStore } from '$lib/app/services/navigation';
-  import { searchOpen, settingsOpen } from '$lib/app/services/overlays';
+  import { searchOpen } from '$lib/app/services/overlays';
   import { buildSidebarItems, sidebarPinPreview } from '$lib/core/sidebarItems';
   import { openPlaylistPicker } from '$lib/app/services/playlistPicker';
   import { loadAddablePlaylists } from '$lib/app/services/addablePlaylists';
@@ -26,7 +26,6 @@
   import { settingsStore, updateSettings } from '$lib/app/services/settings';
   import { closeSidebarDrawer } from '$lib/app/services/layout';
   import AppMenu from '$lib/ui/components/AppMenu.svelte';
-  import AccountButton from '$lib/ui/components/AccountButton.svelte';
   import SidebarRow, { rowClass } from './SidebarRow.svelte';
   import SidebarFolder from './SidebarFolder.svelte';
   import { dragOverTarget, planDrop, type DragState, type DropState } from './sidebarDrag';
@@ -54,6 +53,8 @@
     });
     return unsub;
   });
+
+  $: libraryOpen = $pageStore.view === 'library';
 
   /** The + button opens a small chooser (playlist or folder). */
   let newMenuOpen = false;
@@ -131,11 +132,17 @@
 
   // ── Compact-mode hover tooltip ──────────────────────────────────
   let tip = { show: false, x: 0, y: 0, title: '', author: '' };
+  /** Right-side sidebar: resize from the left edge, tooltips and menus open
+   *  towards the content (leftwards). */
+  $: onRight = $settingsStore.sidebarSide === 'right';
   function showTip(event: MouseEvent, title: string, author = ''): void {
     const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
     tip = {
       show: true,
-      x: rect.right + 8,
+      // On the right, x is the distance from the window's right edge: a fixed
+      // box placed by `left` near that edge shrinks to the little room left
+      // and wraps its text, so it is anchored by `right` instead.
+      x: onRight ? (document.documentElement.clientWidth || window.innerWidth) - rect.left + 8 : rect.right + 8,
       y: rect.top + rect.height / 2,
       title,
       author,
@@ -155,15 +162,17 @@
   // sign-out or a layout change) instead of leaking the window listeners.
   let resizeCleanup: (() => void) | null = null;
   onDestroy(() => resizeCleanup?.());
-  $: if (($settingsOpen || $searchOpen) && resizeCleanup) resizeCleanup();
+  $: if ($searchOpen && resizeCleanup) resizeCleanup();
 
   function startResize(event: MouseEvent): void {
-    if (event.button !== 0 || $settingsOpen || $searchOpen) return;
+    if (event.button !== 0 || $searchOpen) return;
     event.preventDefault();
     const startX = event.clientX;
     const startWidth = sidebarWidth;
     const onMove = (e: MouseEvent) => {
-      sidebarWidth = Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, startWidth + e.clientX - startX));
+      // Dragging away from the window edge widens it, on either side.
+      const delta = onRight ? startX - e.clientX : e.clientX - startX;
+      sidebarWidth = Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, startWidth + delta));
     };
     const cleanup = () => {
       window.removeEventListener('mousemove', onMove);
@@ -211,45 +220,25 @@
 
 <aside
   use:trackRailWidth
-  class="cherry-sidebar-rail relative z-10 flex h-full min-h-0 shrink-0 flex-col gap-2 px-2 {forceFull ? 'pointer-events-auto' : 'pointer-events-none'} {forceFull
+  class="cherry-sidebar-rail {forceFull ? '' : 'cherry-sidebar-rail-full'} relative z-10 flex h-full min-h-0 shrink-0 flex-col {forceFull ? 'gap-2 px-2' : ''} {forceFull ? 'pointer-events-auto' : 'pointer-events-none'} {forceFull
     ? 'w-full bg-[var(--color-surface)]/95'
-    : compact ? 'w-[72px]' : ''}"
+    : compact ? 'w-14' : ''}"
   style={!compact && !forceFull ? `width: ${sidebarWidth}px` : ''}
 >
-  {#if !compact && !forceFull && !$settingsOpen && !$searchOpen}
+  {#if !compact && !forceFull && !$searchOpen}
     <!-- Drag handle on the right edge resizes the expanded sidebar. -->
     <!-- svelte-ignore a11y_no_static_element_interactions a11y_no_noninteractive_element_interactions -->
     <div
-      class="pointer-events-auto absolute inset-y-0 -right-1 z-10 w-2 cursor-col-resize transition-colors hover:bg-[var(--color-accent)]/50"
+      class="pointer-events-auto absolute inset-y-0 {onRight ? '-left-1' : '-right-1'} z-10 w-2 cursor-col-resize transition-colors hover:bg-[var(--color-accent)]/50"
       role="separator"
       aria-label="Resize sidebar"
       onmousedown={startResize}
     ></div>
   {/if}
 
-  <!-- Compact mode stacks navigation; expanded and drawer layouts share an icon row. -->
-  <nav aria-label="Main navigation" class="cherry-sidebar pointer-events-auto relative z-20 shrink-0 rounded-2xl p-2 {compact ? 'flex flex-col items-center gap-2' : 'flex flex-row gap-1'}">
-    <button
-      class="flex h-10 items-center justify-center rounded-lg bg-white/[0.06] text-xl text-zinc-300 transition-colors hover:bg-white/10 hover:text-white {compact ? 'w-10' : 'min-w-0 flex-1'}"
-      aria-label="Search" onclick={() => go('search')}
-      onmouseenter={(e) => showTip(e, 'Search')} onmouseleave={hideTip}>
-      <i class="{$searchOpen ? 'ph-fill' : 'ph'} ph-magnifying-glass" aria-hidden="true"></i>
-    </button>
-    <button
-      class="flex h-10 items-center justify-center rounded-lg bg-white/[0.06] text-xl text-zinc-300 transition-colors hover:bg-white/10 hover:text-white {compact ? 'w-10' : 'min-w-0 flex-1'}"
-      aria-label="Home" onclick={() => go('home')}
-      onmouseenter={(e) => showTip(e, 'Home')} onmouseleave={hideTip}>
-      <i class="{$pageStore.view === 'home' ? 'ph-fill' : 'ph'} ph-house" aria-hidden="true"></i>
-    </button>
-    <button
-      class="flex h-10 items-center justify-center rounded-lg bg-white/[0.06] text-xl text-zinc-300 transition-colors hover:bg-white/10 hover:text-white {compact ? 'w-10' : 'min-w-0 flex-1'}"
-      aria-label="Explore" onclick={() => go('explore')}
-      onmouseenter={(e) => showTip(e, 'Explore')} onmouseleave={hideTip}>
-      <i class="{$pageStore.view === 'explore' ? 'ph-fill' : 'ph'} ph-compass" aria-hidden="true"></i>
-    </button>
-  </nav>
+  <!-- Account, Search, Home and Explore live in the title bar. -->
 
-  <div class="cherry-sidebar pointer-events-auto relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl">
+  <div class="cherry-sidebar pointer-events-auto relative flex min-h-0 flex-1 flex-col overflow-hidden {forceFull ? 'rounded-2xl' : ''}">
     <div
       role="region" aria-label="Playlists and folders"
       bind:this={listEl}
@@ -274,10 +263,24 @@
           >
             <i class="ph ph-plus text-xl"></i>
           </button>
+          <!-- The Library page: every playlist and folder as a grid. -->
+          <button
+            class="mt-2 flex h-10 w-10 items-center justify-center rounded-lg text-xl transition-colors {libraryOpen ? 'bg-white/10 text-white' : 'bg-white/[0.06] text-zinc-300 hover:bg-white/10 hover:text-white'}"
+            aria-label="Library" aria-current={libraryOpen ? 'page' : undefined} data-sidebar-library
+            onclick={() => go('library')}
+            onmouseenter={(e) => showTip(e, 'Library')}
+            onmouseleave={hideTip}
+          >
+            <i class="{libraryOpen ? 'ph-fill' : 'ph'} ph-squares-four text-xl"></i>
+          </button>
         {:else}
           <button class="{rowClass}" aria-label="New playlist or folder" aria-haspopup="menu" aria-expanded={newMenuOpen} onclick={openNewMenu}>
             <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-white/5 text-zinc-300"><i class="ph ph-plus text-xl" aria-hidden="true"></i></span>
             <span>New</span>
+          </button>
+          <button class="{rowClass} {libraryOpen ? 'bg-white/5 !text-white' : ''}" aria-current={libraryOpen ? 'page' : undefined} data-sidebar-library onclick={() => go('library')}>
+            <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-white/5 {libraryOpen ? 'text-white' : 'text-zinc-300'}"><i class="{libraryOpen ? 'ph-fill' : 'ph'} ph-squares-four text-xl" aria-hidden="true"></i></span>
+            <span>Library</span>
           </button>
         {/if}
           </div>
@@ -337,27 +340,20 @@
     </div>
     <!-- Sibling overlays cover every scrolled row, including New and pin badges. -->
     <div aria-hidden="true" data-library-fade="top"
-      class="pointer-events-none absolute inset-x-0 top-0 z-20 h-8 bg-gradient-to-b from-[var(--color-popover)] to-transparent transition-opacity duration-200 {atTop ? 'opacity-0' : 'opacity-100'}"
+      class="pointer-events-none absolute inset-x-0 top-0 z-20 h-8 bg-gradient-to-b from-[var(--chrome-behind)] to-transparent transition-opacity duration-200 {atTop ? 'opacity-0' : 'opacity-100'}"
     ></div>
     <div
       aria-hidden="true" data-library-fade="bottom"
-      class="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-8 bg-gradient-to-t from-[var(--color-popover)] to-transparent transition-opacity duration-200 {atBottom
+      class="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-8 bg-gradient-to-t from-[var(--chrome-behind)] to-transparent transition-opacity duration-200 {atBottom
         ? 'opacity-0'
         : 'opacity-100'}"
     ></div>
   </div>
 
-  <!-- Account at the bottom of the rail; its menu holds Settings, profile and
-       Quit. Compact shows a tile like the navigation buttons; the full layout
-       adds the account details. -->
-  <div class="cherry-sidebar pointer-events-auto shrink-0 rounded-2xl p-2 {compact ? 'flex justify-center' : ''}" aria-label="Account">
-    <AccountButton expanded={!compact} />
-  </div>
-
 </aside>
 
 {#if newMenuOpen}
-  <AppMenu anchor={newMenuAnchor} align="left" label="Create" onclose={() => newMenuOpen = false}
+  <AppMenu anchor={newMenuAnchor} align={onRight ? 'right' : 'left'} label="Create" onclose={() => newMenuOpen = false}
     items={[
       { label: 'New playlist', icon: 'ph ph-playlist', action: () => openPlaylistPicker() },
       { label: 'New folder', icon: 'ph ph-folder-plus', action: () => openFolderDialog(null) },
@@ -367,7 +363,7 @@
 {#if tip.show}
   <div
     class="pointer-events-none fixed z-[60] -translate-y-1/2 rounded-lg cherry-glass px-3 py-1.5 shadow-[0_12px_34px_rgba(0,0,0,0.55)]"
-    style="left: {tip.x}px; top: {tip.y}px;"
+    style="{onRight ? 'right' : 'left'}: {tip.x}px; top: {tip.y}px;"
   >
     <div class="text-[12px] font-medium text-white">{tip.title}</div>
     {#if tip.author}<div class="text-[10px] text-zinc-500">{tip.author}</div>{/if}

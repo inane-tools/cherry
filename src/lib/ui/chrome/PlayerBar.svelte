@@ -4,28 +4,33 @@
   import { artwork } from '$lib/ui/actions/artwork';
   import { preloadArtwork } from '$lib/ui/actions/preloadArtwork';
   import { playerStore, toggle, next, prev, seekTo, toggleShuffle } from '$lib/app/services/player';
-  import { currentItem, shuffleMode, upNext } from '$lib/app/services/queue';
+  import { currentItem, shuffleMode } from '$lib/app/services/queue';
   import { bestThumbnail, hiResThumbnail, thumbnailSources, expandedArtworkSources, trackDisplayArtists, type Track } from '$lib/core/models';
   import { openContextMenu } from '$lib/app/services/contextMenu';
   import { trackMenu } from '$lib/app/services/menus';
-  import { playerExpanded, expandedPlayerPanel } from '$lib/app/services/layout';
+  import { playerExpanded, expandedPlayerPanel, playerTabsBelow } from '$lib/app/services/layout';
+  import { savedPlayerPanel } from '$lib/app/services/playerPanel';
   import { searchOpen, settingsOpen } from '$lib/app/services/overlays';
   import { queueSidebarVisible } from '$lib/app/services/queueSidebar';
-  import { settingsStore } from '$lib/app/services/settings';
+  import { settingsStore, updateSettings } from '$lib/app/services/settings';
   import { fly, fade } from '$lib/ui/transitions';
-  import ArtistsLine from '$lib/ui/components/ArtistsLine.svelte';
   import { overlayScrollbar } from '$lib/ui/actions/overlayScrollbar';
   import { frameOpacity } from '$lib/ui/actions/frameOpacity';
   import { videoControls } from '$lib/ui/actions/videoControls';
+  import { isDesktop } from '$lib/app/services/platform';
+  import { getCurrentWindow } from '$lib/desktop/window';
   import UpNextPanel from './UpNextPanel.svelte';
+  import VideoLyrics from '$lib/ui/components/VideoLyrics.svelte';
   import QueueList from './QueueList.svelte';
   import QueueHeader from './QueueHeader.svelte';
   import RepeatButton from '$lib/ui/components/RepeatButton.svelte';
   import { lyricsStore } from '$lib/app/services/lyrics';
   import { createLyricsPrompt } from '$lib/app/services/lyricsPrompt';
   import LyricsView from '$lib/ui/components/LyricsView.svelte';
-  import VideoControls from '$lib/ui/components/VideoControls.svelte';
-  import { videoMode, videoSurface, videoReady, playbackBuffering } from '$lib/app/services/player';
+  import { videoMode, videoPreferred, videoSurface, videoReady, playbackBuffering } from '$lib/app/services/player';
+  /** Window width from which the Lyrics view shows the art beside the lyrics:
+   *  the 22rem art and its padding (25rem) plus a lyrics column of ~34rem. */
+  const LYRICS_BESIDE_ART_MIN_WIDTH = 960;
   import PlaybackIcon from '$lib/ui/components/PlaybackIcon.svelte';
   import SleepTimerButton from '$lib/ui/components/SleepTimerButton.svelte';
 
@@ -38,7 +43,7 @@
   const lyricsPrompt = createLyricsPrompt();
   const untimedPromptVisible = lyricsPrompt.visible;
   $: lyricsPrompt.update($currentItem?.queueId ?? st.track?.videoId ?? '',
-    !$playerExpanded && !$videoMode && $settingsStore.lyricsEnabled
+    !$playerExpanded && !$queueSidebarVisible && $settingsStore.lyricsEnabled
     && $lyricsStore.status === 'ready' && !!$lyricsStore.data && !$lyricsStore.data.synced);
   onDestroy(() => lyricsPrompt.destroy());
   let presentationHost: HTMLDivElement;
@@ -61,8 +66,46 @@
   });
   $: if (playerFullscreen && (!$playerExpanded || $searchOpen || $settingsOpen)) exitPlayerFullscreen();
   $: if ($queueSidebarVisible) upNextOpen = false;
-  $: if ($queueSidebarVisible && $expandedPlayerPanel === 'queue') expandedPlayerPanel.set('art');
-  $: if ($videoMode && $expandedPlayerPanel === 'lyrics') expandedPlayerPanel.set('art');
+  /** Any view but Art (or Video) covers the art or video. */
+  $: panelCovers = $expandedPlayerPanel !== 'art';
+  $: videoLyricsOn = $settingsStore.videoLyrics !== false;
+  // Video on but this entry has no video (it plays as audio, the "No video"
+  // pill): with lyrics on, its captions have nowhere to go, so the Lyrics view
+  // opens instead of the bare art. Once per entry, and only from Art, so a
+  // choice made after (Art or Queue) stays. When the next entry has a video,
+  // videoMode turns on and the line above returns to the Video view.
+  // Each time the big player opens, it opens on the view last picked
+  // (saved, so also after a restart), not wherever an automatic switch left it.
+  let wasExpanded = false;
+  $: if ($playerExpanded !== wasExpanded) {
+    wasExpanded = $playerExpanded;
+    if (wasExpanded) expandedPlayerPanel.set(savedPlayerPanel());
+  }
+  $: lyricsEntry = $currentItem?.queueId ?? st.track?.videoId ?? '';
+  $: playingWithoutVideo = $playerExpanded && $videoPreferred && !$videoMode && !!st.track && st.status !== 'loading';
+  let lyricsFallbackFor = '';
+  let autoLyricsFor = '';
+  /** The Lyrics view on screen was opened by the fallback above, not the
+   *  user: a later entry with a video returns to the Video view. */
+  let lyricsOpenedForAudio = false;
+  $: if ($expandedPlayerPanel !== 'lyrics') lyricsOpenedForAudio = false;
+  $: if ($videoMode && lyricsOpenedForAudio) { lyricsOpenedForAudio = false; expandedPlayerPanel.set('art'); }
+  $: if (playingWithoutVideo && lyricsEntry && lyricsEntry !== lyricsFallbackFor) {
+    lyricsFallbackFor = lyricsEntry;
+    if (videoLyricsOn && $expandedPlayerPanel === 'art' && !['missing', 'error'].includes($lyricsStore.status)) {
+      autoLyricsFor = lyricsEntry;
+      expandedPlayerPanel.set('lyrics');
+      lyricsOpenedForAudio = true;
+    }
+  }
+  // Opened for the user, then found to have no lyrics: back to the art rather
+  // than a "not available" note. A Lyrics view the user opened stays.
+  $: if (autoLyricsFor && (autoLyricsFor !== lyricsEntry || $expandedPlayerPanel !== 'lyrics')) autoLyricsFor = '';
+  $: if (autoLyricsFor && ['missing', 'error'].includes($lyricsStore.status)) { autoLyricsFor = ''; expandedPlayerPanel.set('art'); }
+  // Wide windows put the art beside the lyrics, at the Art view's size.
+  let windowWidth = typeof window === 'undefined' ? 0 : window.innerWidth;
+  $: lyricsBesideArt = windowWidth >= LYRICS_BESIDE_ART_MIN_WIDTH;
+  let bigBarHeight = 0;
 
   $: st = $playerStore;
   $: pct = st.durationSeconds > 0 ? (st.positionSeconds / st.durationSeconds) * 100 : 0;
@@ -94,9 +137,6 @@
     }
   }
   onDestroy(() => clearPreload());
-  // First track in the play order after the current one (for the "Next up" chip).
-  $: nextItem = $upNext[0] ?? null;
-  $: nextArt = nextItem ? bestThumbnail(nextItem.track.thumbnails, 96) : '';
   let videoFrame: HTMLDivElement;
   // Keep the persistent video on exactly the same animation clock as the card.
   function playerFly(node: Element, options: { y: number; duration: number }) {
@@ -259,9 +299,11 @@
 
 </script>
 
+<svelte:window bind:innerWidth={windowWidth} />
+
 <!-- Keep the media node connected when the expanded presentation is removed. -->
 <div bind:this={presentationHost} class="player-presentation">
-<div bind:this={videoFrame} style:opacity="0" class="video-frame pointer-events-none absolute inset-x-3 bottom-0 top-14 z-[25] overflow-hidden rounded-t-3xl">
+<div bind:this={videoFrame} style:opacity="0" class="video-frame pointer-events-none absolute inset-x-0 bottom-0 {$playerExpanded ? 'top-0' : 'top-12'} z-[25] overflow-hidden">
   <div class="absolute inset-0 bg-black {$videoMode ? '' : 'invisible'}">
     <div use:videoSurface use:frameOpacity={{ visible: $videoMode && $videoReady, duration: 220 }}
       class:letterboxed={$settingsStore.videoLetterboxing}
@@ -270,18 +312,16 @@
 </div>
 
 {#if $playerExpanded}
-  <!-- The expanded card sits below the full-window title bar; its dimming
-       reaches the top of the window, under the floating top-bar controls. -->
-  <div
-    class="absolute inset-0 z-[19] bg-scrim/40 backdrop-blur-sm"
-    in:fade={{ duration: 150 }}
-    out:fade={{ duration: 150 }}
-  ></div>
+  <!-- The expanded player fills the window edge to edge and runs under the
+       see-through title bar (pt-12 = its h-12), which Titlebar raises over it.
+       No window scrim: the player
+       covers everything else, so it would only darken the title bar. -->
   <div
     style:background={$videoMode ? ($videoReady ? 'transparent' : '#000') : undefined}
-    use:videoControls={{ enabled: $videoMode && $videoReady && st.status === 'playing' && $expandedPlayerPanel === 'art' && !$playbackBuffering && !fullscreenError }}
+    use:videoControls={{ enabled: $settingsStore.bigPlayerAutoHide !== false && $videoMode && $videoReady && st.status === 'playing' && !panelCovers && !$playbackBuffering && !fullscreenError,
+      idleMs: 1500, hideOnLeave: true, shell: true, cursorInside: isDesktop() ? () => getCurrentWindow().cursorInside() : undefined }}
     class:video-mode={$videoMode}
-    class="expanded-player cherry-playerbar absolute inset-x-3 bottom-0 top-14 z-30 flex flex-col overflow-hidden rounded-t-3xl shadow-[0_20px_60px_rgba(0,0,0,0.5)]"
+    class="expanded-player cherry-playerbar absolute inset-x-0 bottom-0 z-30 flex flex-col overflow-hidden top-0 {$playerTabsBelow ? 'pt-[88px]' : 'pt-12'}"
     oncontextmenu={onTrackContext}
     role="presentation"
     in:playerFly={{ y: 36, duration: 280 }}
@@ -289,8 +329,18 @@
   >
     <!-- Album art as a full-bleed, dimmed background. Two layers so the
          previous cover stays visible until the next one has loaded. -->
+    {#if !$videoMode}
+      <!-- The title bar is see-through here: a light shade keeps its buttons
+           readable over bright art or video. -->
+      <div class="video-control-chrome pointer-events-none absolute inset-x-0 top-0 -z-5 h-24 bg-gradient-to-b from-black/50 to-transparent" aria-hidden="true" data-topbar-scrim></div>
+    {/if}
     {#if $videoMode}
-      <div class="video-control-chrome pointer-events-none absolute inset-x-0 bottom-0 top-[15%] -z-10 bg-gradient-to-t from-black via-black/60 to-transparent"></div>
+      <!-- A light shade over the lower part of the video; the compact
+           controls need little behind them. -->
+      <div class="video-control-chrome pointer-events-none absolute inset-x-0 bottom-0 -z-10 bg-gradient-to-t to-transparent top-[55%] from-black/85 via-black/40" data-video-shade></div>
+      <!-- The same shade at the top, behind the see-through title bar (it
+           also stands in for the bar's own light shade here). -->
+      <div class="video-control-chrome pointer-events-none absolute inset-x-0 top-0 -z-10 h-[30%] bg-gradient-to-b from-black/85 via-black/40 to-transparent" data-video-top-shade></div>
     {:else if cover}
       {#if baseArt}
         <img
@@ -316,144 +366,90 @@
       ></div>
     {/if}
 
-    <div use:frameOpacity={{ visible: $expandedPlayerPanel !== 'art', duration: 240 }}
-      class="pointer-events-none absolute inset-0 -z-10 bg-black/55 transition-opacity duration-[240ms] motion-reduce:transition-none {$expandedPlayerPanel !== 'art' ? 'opacity-100' : 'opacity-0'}"></div>
+    <div use:frameOpacity={{ visible: panelCovers, duration: 240 }} data-panel-dim
+      class="pointer-events-none absolute inset-0 -z-10 bg-black/55 transition-opacity duration-[240ms] motion-reduce:transition-none {panelCovers ? 'opacity-100' : 'opacity-0'}"></div>
 
-    <div data-video-controls class="expanded-header video-control-chrome video-control-top grid shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 p-3">
-      <div class="expanded-header-next min-w-0">
-      {#if nextItem && !upNextOpen}
-        <div
-          class="flex h-9 w-fit min-w-0 max-w-full items-center gap-3 overflow-hidden rounded-full bg-[var(--player-header-background)] pr-3 backdrop-blur"
-          title={`Next up: ${nextItem.track.title}`}
-        >
-          <span class="h-9 w-9 shrink-0 bg-white/5">
-            {#if nextArt}
-              <img use:artwork={{ urls: thumbnailSources(nextItem?.track.thumbnails ?? [], 96) }} alt="" class="h-full w-full object-cover" />
-            {:else}
-              <span class="flex h-full w-full items-center justify-center text-zinc-600">
-                <i class="ph-duotone ph-music-notes"></i>
-              </span>
-            {/if}
-          </span>
-          <span class="min-w-0">
-            <span class="block text-[11px] leading-tight text-zinc-400">Next up</span>
-            <span class="block truncate text-[12px] font-medium leading-tight text-zinc-100">{nextItem.track.title}</span>
-          </span>
+    <!-- The view tabs and video controls live in the title bar (its Back
+         collapses the player), so there is no header row: a small gap. -->
+    <div class="h-3 shrink-0" aria-hidden="true"></div>
+
+    {#snippet squareArt()}
+      {#if squareCover || squareBaseArt}
+        <div class="player-square-art relative overflow-hidden rounded-2xl">
+          {#if squareBaseArt}
+            <img use:artwork={{ urls: [squareBaseArt] }} alt="" class="absolute inset-0 h-full w-full object-cover" />
+          {/if}
+          {#if squareCover}
+            {#key squareCover}
+              {@const requested = squareCover}
+              <img use:artwork={{ urls: expandedArtworkSources(st.track?.thumbnails ?? [], 720) }} alt={st.track?.title ?? 'Album art'}
+                use:frameOpacity={{ visible: squareLoaded, duration: 300 }}
+                class="absolute inset-0 h-full w-full object-cover transition-opacity duration-300 {squareLoaded ? 'opacity-100' : 'opacity-0'}"
+                onload={(event) => onSquareLoad(event.currentTarget as HTMLImageElement, requested)} />
+            {/key}
+          {/if}
         </div>
+      {:else}
+        <i class="ph-duotone ph-music-notes text-7xl text-zinc-500" aria-label="No album art"></i>
       {/if}
-      </div>
-      <div class="expanded-header-tabs flex justify-center">
-          <div class="player-view-switch flex h-9 items-center gap-1 rounded-full p-1 backdrop-blur" role="group" aria-label="Expanded player view">
-            <button class="h-7 rounded-full px-3 text-xs font-semibold transition-colors {$expandedPlayerPanel === 'art' ? 'bg-[var(--color-accent)] text-[#fff]' : 'text-zinc-300 hover:text-white'}"
-              aria-pressed={$expandedPlayerPanel === 'art'} onclick={() => expandedPlayerPanel.set('art')}>{$videoMode ? 'Video' : 'Art'}</button>
-            {#if !$queueSidebarVisible}
-            <button class="h-7 rounded-full px-3 text-xs font-semibold transition-colors {$expandedPlayerPanel === 'queue' ? 'bg-[var(--color-accent)] text-[#fff]' : 'text-zinc-300 hover:text-white'}"
-              aria-pressed={$expandedPlayerPanel === 'queue'} onclick={() => expandedPlayerPanel.set('queue')}>Queue</button>
-            {/if}
-            {#if !$videoMode}
-            <button class="h-7 rounded-full px-3 text-xs font-semibold transition-colors {$expandedPlayerPanel === 'lyrics' ? 'bg-[var(--color-accent)] text-[#fff]' : 'text-zinc-300 hover:text-white'}"
-              aria-pressed={$expandedPlayerPanel === 'lyrics'} onclick={() => expandedPlayerPanel.set('lyrics')}>Lyrics</button>
-            {/if}
-          </div>
-      </div>
-      <div class="expanded-header-actions flex shrink-0 items-center justify-self-end gap-2">
-      <VideoControls />
-      <button
-        class="cherry-nav-button flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white backdrop-blur transition-colors"
-        title="Collapse player"
-        aria-label="Collapse player"
-        onclick={() => playerExpanded.set(false)}
-      >
-        <i class="ph ph-caret-down text-2xl"></i>
-      </button>
-      </div>
-    </div>
-
-    {#if !$videoMode || $expandedPlayerPanel === 'queue'}
-      <div class="mx-auto mb-6 flex min-h-0 w-full max-w-2xl flex-1 flex-col overflow-hidden sm:mb-8">
+    {/snippet}
+    {#if !$videoMode || $expandedPlayerPanel !== 'art'}
+      <!-- Over a video, Queue and Lyrics cover it (dimmed); the art beside the
+           lyrics is for audio only. -->
+      {@const besideArt = lyricsBesideArt && !$videoMode && $expandedPlayerPanel === 'lyrics'}
+      <!-- Lyrics beside the art need a wider column than the single-column
+           views (art 25rem with its padding, then the lyrics). -->
+      <div class="mx-auto mb-6 flex min-h-0 w-full {besideArt ? 'max-w-[68rem]' : 'max-w-2xl'} flex-1 flex-col overflow-hidden sm:mb-8">
         {#key $expandedPlayerPanel}
           <div in:fade={{ duration: 160 }} class="flex min-h-0 flex-1 flex-col">
             {#if $expandedPlayerPanel === 'art'}
               <div class="art-frame flex min-h-0 flex-1 items-center justify-center px-6 py-4">
-                {#if squareCover || squareBaseArt}
-                  <div class="player-square-art relative overflow-hidden rounded-2xl shadow-lg">
-                    {#if squareBaseArt}
-                      <img use:artwork={{ urls: [squareBaseArt] }} alt="" class="absolute inset-0 h-full w-full object-cover" />
-                    {/if}
-                    {#if squareCover}
-                      {#key squareCover}
-                        {@const requested = squareCover}
-                        <img use:artwork={{ urls: expandedArtworkSources(st.track?.thumbnails ?? [], 720) }} alt={st.track?.title ?? 'Album art'}
-                          use:frameOpacity={{ visible: squareLoaded, duration: 300 }}
-                          class="absolute inset-0 h-full w-full object-cover transition-opacity duration-300 {squareLoaded ? 'opacity-100' : 'opacity-0'}"
-                          onload={(event) => onSquareLoad(event.currentTarget as HTMLImageElement, requested)} />
-                      {/key}
-                    {/if}
-                  </div>
-                {:else}
-                  <i class="ph-duotone ph-music-notes text-7xl text-zinc-500" aria-label="No album art"></i>
-                {/if}
+                {@render squareArt()}
               </div>
             {:else if $expandedPlayerPanel === 'queue'}
               <QueueHeader />
               <div use:overlayScrollbar class="cherry-overlay-scroll min-h-0 flex-1 px-3 pb-3"><QueueList /></div>
+            {:else if besideArt}
+              <div class="flex min-h-0 flex-1 items-stretch gap-6" data-lyrics-layout="beside-art">
+                <!-- Same padding and 22rem cap as the Art view's frame, so the
+                     art keeps its size when switching between the two. -->
+                <div class="art-frame lyrics-art-frame flex min-h-0 shrink-0 items-center justify-center px-6 py-4" data-lyrics-art>
+                  {@render squareArt()}
+                </div>
+                <div class="flex min-h-0 min-w-0 flex-1 flex-col"><LyricsView expanded transparent /></div>
+              </div>
             {:else}
-              <LyricsView expanded transparent />
+              <div class="flex min-h-0 flex-1 flex-col" data-lyrics-layout="stacked"><LyricsView expanded transparent /></div>
             {/if}
           </div>
         {/key}
       </div>
+    {:else if videoLyricsOn}
+      <!-- Drops toward the bottom as the controls hide (see style). -->
+      <div class="video-lyrics-host flex min-h-0 flex-1 flex-col" style:--captions-drop={`${bigBarHeight}px`}><VideoLyrics /></div>
     {:else}
       <div class="min-h-0 flex-1"></div>
     {/if}
 
-    <div data-video-controls class="video-control-chrome video-control-bottom relative w-full shrink-0 px-12 pb-3 sm:px-8">
-      <div class="mx-auto max-w-2xl">
-        <div class="text-center" oncontextmenu={onTrackContext} role="presentation">
-          {#if st.track}
-            <div class="truncate text-2xl font-bold text-white" title={st.track.title}>{st.track.title}</div>
-            <div class="mt-1.5 truncate text-sm text-zinc-400" title={trackDisplayArtists(st.track)}>
-              <ArtistsLine artists={st.track.artists} />{#if st.track.album?.name}<span class="text-zinc-600">{' · '}{st.track.album.name}</span>{/if}
-            </div>
+    <!-- One compact row laid out like the small player
+         (transport, then the title pill that is also the seek bar, then the
+         extras), stacking the same way when the window is narrow. -->
+    <div data-video-controls data-big-bar bind:clientHeight={bigBarHeight} class="video-control-chrome video-control-bottom relative w-full shrink-0 px-4 pb-4">
+      <div class="big-bar mx-auto max-w-4xl">
+        <div class="big-bar-transport flex items-center gap-1">
+          {#if $settingsStore.playerShowShuffle}
+            <button class="flex h-9 w-9 items-center justify-center rounded-full text-xl {$shuffleMode ? 'text-[var(--color-accent2)]' : 'text-zinc-400 hover:text-white'}"
+              onclick={toggleShuffle} title="Shuffle" aria-label="Shuffle" aria-pressed={$shuffleMode}>
+              <i class="{$shuffleMode ? 'ph-fill' : 'ph'} ph-shuffle"></i>
+            </button>
           {/if}
-        </div>
-
-        <div class="mt-5 flex items-center gap-3">
-          <span class="w-10 shrink-0 text-left text-[11px] tabular-nums text-zinc-300"
-            >{st.isLive ? 'LIVE' : fmt(st.positionSeconds)}</span
-          >
-          <input
-            type="range"
-            min="0"
-            max={Math.max(1, st.durationSeconds, st.positionSeconds)}
-            step="0.5"
-            value={st.positionSeconds}
-            disabled={st.isLive}
-            oninput={onSeek}
-            class="cherry-range min-w-0 flex-1"
-            style="--fill: {pct}%"
-            title={`Full length ${st.isLive ? 'LIVE' : fmt(st.durationSeconds)}`}
-            aria-label="Seek"
-          />
-          <span class="w-10 shrink-0 text-right text-[11px] tabular-nums text-zinc-300"
-            >{st.isLive ? 'LIVE' : fmt(st.durationSeconds)}</span
-          >
-        </div>
-
-        <!-- Main playback controls. -->
-        <div class="mt-5 flex items-center justify-center gap-1 sm:gap-6">
           {#if $settingsStore.playerShowPrev}
-            <button
-              class="flex h-9 w-9 sm:h-12 sm:w-12 items-center justify-center rounded-full text-xl text-zinc-200 hover:text-white"
-              onclick={prev}
-              title="Previous"
-              aria-label="Previous"
-            >
+            <button class="flex h-9 w-9 items-center justify-center rounded-full text-lg text-zinc-200 hover:text-white" onclick={prev} title="Previous" aria-label="Previous">
               <i class="ph-fill ph-skip-back"></i>
             </button>
           {/if}
           <button
-            class="player-accent-gradient cherry-btn-scrim flex h-16 w-16 items-center justify-center rounded-full bg-[var(--color-accent)] text-xl text-white transition-colors duration-300"
+            class="player-accent-gradient cherry-btn-scrim flex h-11 w-11 items-center justify-center rounded-full bg-[var(--color-accent)] text-xl text-white"
             onclick={toggle}
             title={st.status === 'playing' ? 'Pause' : 'Play'}
             aria-label={st.status === 'loading' ? 'Cancel loading' : st.status === 'playing' ? 'Pause' : 'Play'}
@@ -461,50 +457,62 @@
           >
             <PlaybackIcon loading={st.status === 'loading' || $playbackBuffering} playing={st.status === 'playing'} />
           </button>
-          <button
-            class="flex h-9 w-9 sm:h-12 sm:w-12 items-center justify-center rounded-full text-xl text-zinc-200 hover:text-white"
-            onclick={() => next()}
-            title="Next"
-            aria-label="Next"
-          >
+          <button class="flex h-9 w-9 items-center justify-center rounded-full text-lg text-zinc-200 hover:text-white" onclick={() => next()} title="Next" aria-label="Next">
             <i class="ph-fill ph-skip-forward"></i>
+          </button>
+          {#if $settingsStore.playerShowRepeat}<RepeatButton size="lg" />{/if}
+        </div>
+
+        <div class="big-bar-info relative flex min-w-0 items-center gap-3 rounded-xl px-4" oncontextmenu={onTrackContext} role="presentation">
+          <div class="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]" aria-hidden="true">
+            <div class="player-accent-gradient absolute inset-0 origin-left opacity-20" style:transform={`scaleX(${pct / 100})`}></div>
+          </div>
+          <input
+            type="range" min="0" max={Math.max(1, st.durationSeconds, st.positionSeconds)} step="0.5"
+            value={st.positionSeconds} disabled={st.isLive} oninput={onSeek}
+            class="big-bar-seek absolute inset-0 z-10 m-0 h-full w-full cursor-ew-resize opacity-0 disabled:cursor-default"
+            title={`Full length ${st.isLive ? 'LIVE' : fmt(st.durationSeconds)}`} aria-label="Seek"
+          />
+          <!-- Labels only: clicks and drags anywhere on the bar scrub (the
+               artists are plain text here, not links). -->
+          <div class="pointer-events-none relative z-20 min-w-0 flex-1" data-big-bar-labels>
+            {#if st.track}
+              <div class="truncate text-[15px] font-bold leading-tight text-white" title={st.track.title}>{st.track.title}</div>
+              <div class="mt-0.5 truncate text-[12px] leading-tight text-zinc-400" title={trackDisplayArtists(st.track)}>
+                {trackDisplayArtists(st.track)}{#if st.track.album?.name}<span class="text-zinc-600">{' · '}{st.track.album.name}</span>{/if}
+              </div>
+            {/if}
+          </div>
+          <span class="pointer-events-none relative z-20 shrink-0 text-[11px] leading-none tabular-nums text-zinc-300">
+            {#if st.isLive}LIVE{:else}{fmt(st.positionSeconds)} / {fmt(st.durationSeconds)}{/if}
+          </span>
+        </div>
+
+        <div class="big-bar-extras flex items-center justify-end gap-1">
+          {#if $videoMode}
+            <button class="flex h-9 w-9 items-center justify-center rounded-full text-xl transition-colors {videoLyricsOn ? 'text-[var(--color-accent2)]' : 'text-zinc-400 hover:text-white'}"
+              title={videoLyricsOn ? 'Hide lyrics' : 'Show lyrics'} aria-label="Lyrics over video" aria-pressed={videoLyricsOn}
+              data-video-lyrics-toggle onclick={() => updateSettings({ videoLyrics: !videoLyricsOn })}>
+              <i class="{videoLyricsOn ? 'ph-fill' : 'ph'} ph-microphone-stage" aria-hidden="true"></i>
+            </button>
+          {/if}
+          {#if $settingsStore.playerShowSleepTimer}<SleepTimerButton size="lg" />{/if}
+          <VolumeControl buttonClass="transition-colors" placement="right" />
+          <button
+            class="flex h-9 w-9 items-center justify-center rounded-full text-xl text-zinc-400 hover:text-white transition-colors"
+            title={playerFullscreen ? 'Exit fullscreen (Esc)' : 'Fullscreen'}
+            aria-label={playerFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+            aria-pressed={playerFullscreen}
+            onclick={togglePlayerFullscreen}
+          >
+            <i class="ph {playerFullscreen ? 'ph-corners-in' : 'ph-corners-out'}" aria-hidden="true"></i>
           </button>
         </div>
 
-        <!-- Secondary controls stay below the transport. -->
-        <div class="mt-4 flex flex-wrap items-center justify-center gap-3 sm:gap-5">
-          {#if $settingsStore.playerShowShuffle}
-            <button
-              class="flex h-9 w-9 items-center justify-center rounded-full text-xl {$shuffleMode
-                ? 'text-[var(--color-accent2)]'
-                : 'text-zinc-400 hover:text-white'}"
-              onclick={toggleShuffle}
-              title="Shuffle"
-              aria-label="Shuffle"
-              aria-pressed={$shuffleMode}
-            >
-              <i class="{$shuffleMode ? 'ph-fill' : 'ph'} ph-shuffle"></i>
-            </button>
-          {/if}
-          {#if $settingsStore.playerShowRepeat}<RepeatButton size="lg" />{/if}
-          {#if $settingsStore.playerShowSleepTimer}<SleepTimerButton size="lg" />{/if}
-        </div>
-
         {#if st.error || fullscreenError}
-          <p class="mt-3 text-center text-[11px] text-red-400" title={st.error || fullscreenError}>{st.error || fullscreenError}</p>
+          <p class="big-bar-error text-center text-[11px] text-red-400" title={st.error || fullscreenError}>{st.error || fullscreenError}</p>
         {/if}
       </div>
-      <button
-        class="absolute bottom-3 right-3 flex h-9 w-9 items-center justify-center rounded-full text-xl text-zinc-400 hover:text-white transition-colors"
-        title={playerFullscreen ? 'Exit fullscreen (Esc)' : 'Fullscreen'}
-        aria-label={playerFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
-        aria-pressed={playerFullscreen}
-        onclick={togglePlayerFullscreen}
-      >
-        <i class="ph {playerFullscreen ? 'ph-corners-in' : 'ph-corners-out'}" aria-hidden="true"></i>
-      </button>
-      <VolumeControl class="absolute bottom-3 left-3 flex items-center" buttonClass="transition-colors" placement="left" />
-
     </div>
   </div>
 {:else}
@@ -520,36 +528,52 @@
   .player-presentation { display: contents; }
   .player-presentation:fullscreen { display: block; position: fixed; inset: 0; width: 100%; height: 100%; background: black; }
   .player-presentation:fullscreen .video-frame, .player-presentation:fullscreen .expanded-player { inset: 0; border-radius: 0; }
+  /* No title bar in fullscreen, so no room kept for it. */
+  .player-presentation:fullscreen .expanded-player { padding-top: 0; }
   .video-control-chrome { transition: opacity 240ms cubic-bezier(0.37, 0, 0.63, 1); }
-  .video-control-top, .video-control-bottom { transform: translateY(0); transition: opacity 240ms cubic-bezier(0.37, 0, 0.63, 1), transform 320ms cubic-bezier(0.22, 1, 0.36, 1); }
+  /* Quick, like YouTube's player. */
+  .expanded-player .video-control-chrome { transition-duration: 150ms, 200ms; }
+  .video-control-bottom { transform: translateY(0); transition: opacity 240ms cubic-bezier(0.37, 0, 0.63, 1), transform 320ms cubic-bezier(0.22, 1, 0.36, 1); }
   .expanded-player { container-type: inline-size; }
-  :global(html:not(.light)) .expanded-header {
-    --chrome-control-background: color-mix(in srgb, var(--color-surface) 65%, transparent);
-    --chrome-control-hover-background: color-mix(in srgb, var(--color-surface) 80%, transparent);
-    --player-header-background: var(--chrome-control-background);
-  }
-  :global(html.light) .expanded-header {
-    --chrome-control-background: color-mix(in srgb, var(--color-surface) 85%, transparent);
-    --chrome-control-hover-background: color-mix(in srgb, var(--color-surface) 95%, transparent);
-    --player-header-background: var(--chrome-control-background);
-  }
-  @container (max-width: 680px) {
-    .expanded-header { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'next actions' 'tabs tabs'; gap: 8px 12px; }
-    .expanded-header-next { grid-area: next; }
-    .expanded-header-tabs { grid-area: tabs; }
-    .expanded-header-actions { grid-area: actions; }
-  }
   .expanded-player:global([data-video-idle]) { cursor: none; }
   .expanded-player:global([data-video-idle]) .video-control-chrome { opacity: 0; pointer-events: none; }
-  .expanded-player:global([data-video-idle]) .video-control-top { transform: translateY(calc(-100% - 12px)); }
   .expanded-player:global([data-video-idle]) .video-control-bottom { transform: translateY(calc(100% + 12px)); }
+  /* Captions follow the controls down, into the room the hidden row leaves. */
+  .video-lyrics-host { transform: translateY(0); transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1); }
+  .expanded-player:global([data-video-idle]) .video-lyrics-host { transform: translateY(var(--captions-drop, 0px)); }
+  @media (prefers-reduced-motion: reduce) { .video-lyrics-host { transition: none; } }
   @media (prefers-reduced-motion: reduce) { .video-control-chrome { transition: none; } }
   .expanded-player :global(.transition-colors) { transition-duration: 300ms; }
   .expanded-player :global(.text-zinc-400), .expanded-player :global(.text-zinc-500) { color: var(--color-zinc-200); }
   .expanded-player :global(.text-zinc-600) { color: var(--color-zinc-400); }
-  .player-view-switch { background: var(--player-header-background); }
+  /* The small player's row (CompactPlayer), a size up. */
+  .big-bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'info info' 'transport extras';
+    align-items: center;
+    gap: 12px;
+  }
+  .big-bar-transport { grid-area: transport; }
+  .big-bar-info {
+    grid-area: info; height: 60px;
+    /* Over art or video: the player controls' light wash (no blur). */
+    background: var(--player-glass);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-white) 6%, transparent);
+  }
+  .big-bar-info:has(.big-bar-seek:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+  .big-bar-seek { appearance: none; -webkit-appearance: none; background: transparent; }
+  .big-bar-seek::-webkit-slider-runnable-track { height: 100%; }
+  .big-bar-seek::-webkit-slider-thumb { appearance: none; -webkit-appearance: none; width: 0; height: 100%; }
+  .big-bar-extras { grid-area: extras; margin-inline-end: -8px; }
+  .big-bar-error { grid-column: 1 / -1; }
+  @container (min-width: 760px) {
+    .big-bar { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'transport info extras'; }
+  }
   .art-frame { container-type: size; }
   .player-square-art { width: min(100cqw, 100cqh, 22rem); height: min(100cqw, 100cqh, 22rem); aspect-ratio: 1; }
+  /* 22rem of art plus the frame's px-6 on each side. */
+  .lyrics-art-frame { width: 25rem; }
   .letterboxed { background: black; }
   .letterboxed :global(video) { object-fit: contain; }
 </style>

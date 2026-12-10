@@ -102,47 +102,46 @@
   }
 </script>
 
+<!-- Plain sections with bold headings ("Now playing", "Next from: …"), no
+     boxes or chips: 40px art, the playing title in the accent colour, rows
+     that only light up on hover. Dragging a row reorders it. -->
 {#if items.length === 0}
-  <p class="px-3 py-6 text-center text-[12px] text-zinc-500">
+  <p class="px-2 py-6 text-center text-[12px] text-zinc-500">
     Queue is empty. Play something and it will show up here.
   </p>
 {:else}
-  {#if $queueSource}
-    {@const source = $queueSource}
-    <button class="mb-3 flex w-full min-w-0 items-center gap-2 rounded-lg px-2 py-1 text-left text-[11px] text-zinc-400 transition-colors hover:bg-white/5 hover:text-white"
-      aria-label={`Open ${source.title}`} onclick={() => { openQueueSource(source); onNavigate(); }}>
-      <i class={source.kind === 'album' ? 'ph ph-vinyl-record' : source.kind === 'mix' ? 'ph ph-play-circle' : 'ph ph-playlist'} aria-hidden="true"></i>
-      <span class="min-w-0 truncate">Playing from {source.kind} · <span class="font-medium text-zinc-300">{source.title}</span></span>
-      <i class="ph ph-caret-right ml-auto shrink-0" aria-hidden="true"></i>
-    </button>
-  {/if}
   {#if $currentItem}
     {@const coverSources = thumbnailSources($currentItem.track.thumbnails, 96)}
-    <div class="mb-1 px-2 text-[11px] font-medium text-zinc-400">
-      Now playing
-    </div>
-    <div
-      class="mb-3 flex items-center gap-2 rounded-lg bg-[var(--color-accent)]/10 px-2 py-1.5"
-    >
+    <h3 class="mb-1 px-2 text-[14px] font-bold leading-5 text-white">Now playing</h3>
+    <div class="mb-4 flex h-12 items-center gap-3 rounded-md px-2" data-queue-now>
       {#if coverSources.length}
-        <img use:artwork={{ urls: coverSources }} alt="" class="h-8 w-8 shrink-0 rounded-lg object-cover" />
+        <img use:artwork={{ urls: coverSources }} alt="" class="h-10 w-10 shrink-0 rounded object-cover" />
       {:else}
-        <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/5 text-zinc-600">
+        <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded bg-white/5 text-zinc-600">
           <i class="ph-duotone ph-music-notes text-lg"></i>
         </span>
       {/if}
       <span class="min-w-0 flex-1">
-        <span class="block truncate text-[12px] font-medium text-white">{$currentItem.track.title}</span>
-        <ArtistsLine artists={$currentItem.track.artists} textClass="block truncate text-[11px] text-zinc-400" />
+        <span class="block truncate text-[13px] font-medium leading-[18px] text-[var(--color-accent2)]">{$currentItem.track.title}</span>
+        <ArtistsLine artists={$currentItem.track.artists} textClass="block truncate text-[12px] leading-4 text-zinc-400" />
       </span>
       {#if $playerStore.status === 'playing'}
-        <i class="ph-fill ph-speaker-high text-[var(--color-accent2)]"></i>
+        <i class="ph-fill ph-speaker-high shrink-0 text-[var(--color-accent2)]" aria-hidden="true"></i>
       {/if}
     </div>
   {/if}
 
   {#if upcoming.length > 0}
-    <div class="mb-1 px-2 text-[11px] font-medium text-zinc-400">Next up</div>
+    {#if $queueSource}
+      {@const source = $queueSource}
+      <h3 class="mb-1 flex min-w-0 px-2 text-[14px] font-bold leading-5 text-white">
+        <span class="shrink-0">Next from:&nbsp;</span>
+        <button class="min-w-0 truncate text-left hover:underline" title={`Open ${source.title}`}
+          aria-label={`Open ${source.title}`} onclick={() => { openQueueSource(source); onNavigate(); }}>{source.title}</button>
+      </h3>
+    {:else}
+      <h3 class="mb-1 px-2 text-[14px] font-bold leading-5 text-white">Next up</h3>
+    {/if}
     <div bind:this={listNode} data-queue-list class="relative" style:height={`${upcoming.length * rowHeight - 2}px`}
       use:virtualRows={{ count: upcoming.length, rowHeight, onRange }}>
       {#each visibleRows as entry (entry.item.queueId)}
@@ -153,10 +152,7 @@
           data-queue-row={qi.queueId}
           data-queue-index={i}
           style:top={`${i * rowHeight}px`}
-          class="group absolute inset-x-0 flex h-12 cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-white/[0.06] {dragId ===
-          qi.queueId
-            ? 'opacity-40'
-            : ''}"
+          class="group absolute inset-x-0 flex h-12 cursor-pointer items-center gap-3 rounded-md px-2 text-left transition-colors hover:bg-white/[0.07] {dragId === qi.queueId ? 'opacity-40' : ''}"
           role="button"
           tabindex={0}
           draggable="true"
@@ -173,23 +169,19 @@
           {#if showDropLine && dropIndex === upcoming.length && i === upcoming.length - 1}
             <span class="pointer-events-none absolute inset-x-2 -bottom-1 h-0.5 rounded-full bg-[var(--color-accent)]"></span>
           {/if}
-          <i
-            class="ph ph-dots-three-vertical shrink-0 text-base text-zinc-600 transition-colors group-hover:text-zinc-400"
-            aria-hidden="true"
-          ></i>
           {#if coverSources.length}
-            <img use:artwork={{ urls: coverSources }} alt="" draggable="false" class="h-8 w-8 shrink-0 rounded-lg object-cover" loading="lazy" />
+            <img use:artwork={{ urls: coverSources }} alt="" draggable="false" class="h-10 w-10 shrink-0 rounded object-cover" loading="lazy" />
           {:else}
-            <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/5 text-zinc-600">
+            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded bg-white/5 text-zinc-600">
               <i class="ph-duotone ph-music-notes text-lg"></i>
             </span>
           {/if}
           <span class="min-w-0 flex-1">
-            <span class="block truncate text-[12px] text-zinc-100">{qi.track.title}</span>
-            <ArtistsLine artists={qi.track.artists} textClass="block truncate text-[11px] text-zinc-500" />
+            <span class="block truncate text-[13px] font-medium leading-[18px] text-zinc-100">{qi.track.title}</span>
+            <ArtistsLine artists={qi.track.artists} textClass="block truncate text-[12px] leading-4 text-zinc-400" />
           </span>
           <button
-            class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-lg text-zinc-500 opacity-0 transition-opacity hover:bg-white/10 hover:text-white group-hover:opacity-100 group-focus-within:opacity-100"
+            class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-base text-zinc-400 opacity-0 transition-opacity hover:bg-white/10 hover:text-white group-hover:opacity-100 group-focus-within:opacity-100"
             title="Remove from queue"
             aria-label="Remove from queue"
             onclick={(event) => remove(event, qi.queueId)}
@@ -200,6 +192,6 @@
       {/each}
     </div>
   {:else}
-    <p class="px-3 py-3 text-center text-[11px] text-zinc-600">End of queue.</p>
+    <p class="px-2 py-3 text-center text-[11px] text-zinc-600">End of queue.</p>
   {/if}
 {/if}

@@ -45,12 +45,24 @@ export interface CherrySettings {
   /** Slim the playlist rail (covers only, search as a button). */
   showYoutubePlaylists: boolean;
   compactSidebar: boolean;
-  /** Keep the queue in a right sidebar when there is room. */
-  queueSidebar: boolean;
+  /** Which edge of the window the sidebar sits on. */
+  sidebarSide: 'left' | 'right';
   /** Show caption buttons, using system-themed controls on Linux and native decorations on macOS. */
   windowControls: boolean;
   /** Width of the expanded sidebar in pixels (user-resizable by dragging). */
   sidebarWidth: number;
+  /** Width of the pinned queue in pixels (user-resizable by dragging). */
+  queueWidth: number;
+  /** The queue sidebar was hidden with the title bar's queue button. It shows
+   *  by default whenever the window has room, and the choice is remembered. */
+  queueCollapsed: boolean;
+  /** The queue sidebar's open tab, remembered; Song until another is picked. */
+  queueTab: 'song' | 'lyrics' | 'queue';
+  /** The big player's view as the user last picked it (Art or Video, Queue,
+   *  Lyrics); it opens there next time. */
+  playerPanel: 'art' | 'lyrics' | 'queue';
+  /** The Library page's order: the sidebar's own (custom) or A to Z. */
+  librarySort: 'custom' | 'alpha';
   /** Show the accent gradient washes (content background + player bar). */
   gradientsEnabled: boolean;
   /** Tint the neutral surfaces with the accent (Material-You style). */
@@ -65,7 +77,6 @@ export interface CherrySettings {
   uiZoom: number;
   /** Show the compact lyrics strip when lyrics are available. */
   lyricsEnabled: boolean;
-  lyricsLookupEnabled: boolean;
   playerShowLyrics: boolean;
   /** Preferred resolution; unavailable qualities fall back without changing this. */
   videoQuality: string;
@@ -73,21 +84,31 @@ export interface CherrySettings {
   videoLetterboxing: boolean;
   /** Experimental: music-reactive colour fields behind the window. */
   visualizerEnabled: boolean;
-  /** Experimental: in video mode, play the video behind the window while the player is collapsed. */
-  videoBackground: boolean;
+  /** The big player's controls (and the title bar over it) fade out while a
+   *  video plays and the pointer rests. Off keeps them on screen. */
+  bigPlayerAutoHide: boolean;
+  /** Timed lyrics over the big player's video, like captions (its control
+   *  row's lyrics button). */
+  videoLyrics: boolean;
+  /** Experimental: the redesigned player bar. */
+  playerBarRedesign: boolean;
   /** Player buttons that can be hidden. */
   playerShowPrev: boolean;
   playerShowShuffle: boolean;
   playerShowRepeat: boolean;
   playerShowSleepTimer: boolean;
   playerShowQueue: boolean;
+  /** Next and volume always showed before these existed; on by default. */
+  playerShowNext: boolean;
+  playerShowVolume: boolean;
+  /** Extra player bar buttons, off by default. */
+  playerShowAddToPlaylist: boolean;
+  playerShowMore: boolean;
   /** Playlist that "Add to playlist" saves to without asking. Empty = ask. */
   defaultPlaylistBrowseId: string;
   defaultPlaylistTitle: string;
-  /** Reveal the Developer section's DevTools access (off by default). */
+  /** Allow opening DevTools from Settings → Experimental → DevTools (off by default). */
   devToolsEnabled: boolean;
-  /** Reveal the Developer settings section (unlocked by tapping the logo 5×). */
-  developerUnlocked: boolean;
   /** Last.fm scrobbling; the session key/username come from the auth flow. */
   lastfmEnabled: boolean;
   lastfmApiKey: string;
@@ -120,9 +141,14 @@ export const DEFAULT_SETTINGS: CherrySettings = {
   collapsedFolders: [],
   showYoutubePlaylists: true,
   compactSidebar: false,
-  queueSidebar: false,
+  sidebarSide: 'left',
   windowControls: true,
   sidebarWidth: 240,
+  queueWidth: 320,
+  queueCollapsed: false,
+  queueTab: 'song',
+  playerPanel: 'art',
+  librarySort: 'custom',
   gradientsEnabled: true,
   tintedBackground: false,
   theme: 'system',
@@ -130,22 +156,26 @@ export const DEFAULT_SETTINGS: CherrySettings = {
   accentColor: '#ff4d5e',
   uiZoom: 1,
   lyricsEnabled: true,
-  lyricsLookupEnabled: true,
   playerShowLyrics: true,
   videoQuality: 'highest',
   videoPreferred: false,
   videoLetterboxing: false,
   visualizerEnabled: false,
-  videoBackground: false,
+  bigPlayerAutoHide: true,
+  videoLyrics: true,
+  playerBarRedesign: false,
   playerShowPrev: true,
   playerShowShuffle: true,
   playerShowRepeat: true,
   playerShowSleepTimer: true,
   playerShowQueue: true,
+  playerShowNext: true,
+  playerShowVolume: true,
+  playerShowAddToPlaylist: false,
+  playerShowMore: false,
   defaultPlaylistBrowseId: '',
   defaultPlaylistTitle: '',
   devToolsEnabled: false,
-  developerUnlocked: false,
   lastfmEnabled: false,
   lastfmApiKey: '',
   lastfmApiSecret: '',

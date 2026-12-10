@@ -1,6 +1,5 @@
 <script lang="ts">
   import SettingsSection from '$lib/ui/components/SettingsSection.svelte';
-  import Toggle from '$lib/ui/components/Toggle.svelte';
   import { settingsStore, updateSettings } from '$lib/app/services/settings';
   import type { CherrySettings } from '$lib/infra/storage/settingsRepo';
 
@@ -10,77 +9,94 @@
     | 'playerShowRepeat'
     | 'playerShowSleepTimer'
     | 'playerShowQueue'
-    | 'playerShowLyrics';
+    | 'playerShowLyrics'
+    | 'playerShowNext'
+    | 'playerShowVolume'
+    | 'playerShowAddToPlaylist'
+    | 'playerShowMore';
+  // In player bar order. Add to playlist and More options are off by
+  // default (video is switched in the big player only); the rest are on (settingsRepo defaults).
   const PLAYER_BUTTONS: { key: PlayerButtonKey; label: string; icon: string }[] = [
-    { key: 'playerShowPrev', label: 'Previous', icon: 'ph-skip-back' },
     { key: 'playerShowShuffle', label: 'Shuffle', icon: 'ph-shuffle' },
+    { key: 'playerShowPrev', label: 'Previous', icon: 'ph-skip-back' },
+    { key: 'playerShowNext', label: 'Next', icon: 'ph-skip-forward' },
     { key: 'playerShowRepeat', label: 'Repeat', icon: 'ph-repeat' },
+    { key: 'playerShowAddToPlaylist', label: 'Add to playlist', icon: 'ph-plus-circle' },
     { key: 'playerShowSleepTimer', label: 'Sleep timer', icon: 'ph-moon' },
-    { key: 'playerShowQueue', label: 'Queue', icon: 'ph-queue' },
     { key: 'playerShowLyrics', label: 'Lyrics', icon: 'ph-microphone-stage' },
+    { key: 'playerShowQueue', label: 'Queue', icon: 'ph-queue' },
+    { key: 'playerShowVolume', label: 'Volume', icon: 'ph-speaker-high' },
+    { key: 'playerShowMore', label: 'More options', icon: 'ph-dots-three' },
   ];
+  $: shown = (key: PlayerButtonKey) => !!$settingsStore[key];
 </script>
 
+<!-- Headed pill switches like Appearance's (video fit, hiding the big
+     player's controls), then the player bar's optional buttons as labelled
+     chips under a live preview of the bar. Lyrics need no settings: the
+     lyrics button turns them on, and they come from LRCLIB, then YouTube
+     Music. -->
 <SettingsSection
   id="settings-player"
   title="Player"
-  description="Lyrics, video and player controls."
+  description="Video and player controls."
 >
-  <div class="flex flex-col gap-5">
-    <div>
-      <div class="mb-2 text-[12px] font-semibold text-zinc-200">Playback</div>
-      <label class="mb-3 flex items-center justify-between gap-4">
-        <span class="flex items-center gap-2 text-[12px] text-zinc-300"><i class="ph-fill ph-microphone-stage shrink-0 text-sm text-zinc-500"></i>Show lyrics when available</span>
-        <Toggle checked={$settingsStore.lyricsEnabled} label="Show lyrics when available" onchange={(value) => updateSettings({ lyricsEnabled: value })} />
-      </label>
-      <label class="mb-3 flex items-center justify-between gap-4">
-        <span class="text-[12px] text-zinc-300" title="Tries LRCLIB first, then YouTube Music. Uses song details without sign-in data.">Use LRCLIB for lyrics</span>
-        <Toggle checked={$settingsStore.lyricsLookupEnabled} label="Prefer LRCLIB lyrics before YouTube Music" onchange={(value) => updateSettings({ lyricsLookupEnabled: value })} />
-      </label>
-      <label class="flex items-center justify-between gap-4">
-        <span class="flex items-center gap-2 text-[12px] text-zinc-300"><i class="ph-duotone ph-film-strip shrink-0 text-sm text-zinc-500"></i>Letterbox videos</span>
-        <Toggle checked={$settingsStore.videoLetterboxing} label="Show full videos with black letterboxing"
-          onchange={(value) => updateSettings({ videoLetterboxing: value })} />
-      </label>
-      <label class="flex items-center justify-between gap-4">
-        <span class="flex items-center gap-2 text-[12px] text-zinc-300">
-          <i class="ph-duotone ph-waveform shrink-0 text-sm text-zinc-500" aria-hidden="true"></i>Music visualizer in the background
-          <span class="rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] font-medium text-zinc-400">Experimental</span>
-        </span>
-        <Toggle checked={$settingsStore.visualizerEnabled} label="Music visualizer in the background"
-          onchange={(value) => updateSettings({ visualizerEnabled: value })} />
-      </label>
-      <label class="flex items-center justify-between gap-4">
-        <span class="flex items-center gap-2 text-[12px] text-zinc-300">
-          <i class="ph-duotone ph-film-strip shrink-0 text-sm text-zinc-500" aria-hidden="true"></i>Music video in the background
-          <span class="rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] font-medium text-zinc-400">Experimental</span>
-        </span>
-        <Toggle checked={$settingsStore.videoBackground} label="Music video in the background"
-          onchange={(value) => updateSettings({ videoBackground: value })} />
-      </label>
+  <div class="flex flex-col gap-6">
+    <div class="flex flex-wrap gap-x-6 gap-y-4">
+      <div>
+        <p class="mb-2 text-[12px] font-semibold text-zinc-200">Video fit</p>
+        <div class="cherry-segmented" role="radiogroup" aria-label="Video fit">
+          {#each [{ value: true, label: 'Fit', icon: 'ph-rectangle' }, { value: false, label: 'Fill', icon: 'ph-corners-out' }] as option (option.label)}
+            <button role="radio" aria-checked={!!$settingsStore.videoLetterboxing === option.value} onclick={() => updateSettings({ videoLetterboxing: option.value })}>
+              <i class="ph {option.icon} text-sm leading-none" aria-hidden="true"></i>{option.label}
+            </button>
+          {/each}
+        </div>
+      </div>
+      <div>
+        <p class="mb-2 text-[12px] font-semibold text-zinc-200">Controls in video mode</p>
+        <div class="cherry-segmented" role="radiogroup" aria-label="Controls in video mode">
+          {#each [{ value: true, label: 'Auto hide', icon: 'ph-eye-slash' }, { value: false, label: 'Always Show', icon: 'ph-eye' }] as option (option.label)}
+            <button role="radio" aria-checked={($settingsStore.bigPlayerAutoHide !== false) === option.value} onclick={() => updateSettings({ bigPlayerAutoHide: option.value })}>
+              <i class="ph {option.icon} text-sm leading-none" aria-hidden="true"></i>{option.label}
+            </button>
+          {/each}
+        </div>
+      </div>
     </div>
 
-    <div>
-      <div class="mb-2 text-[12px] font-semibold text-zinc-200">Player buttons</div>
-      <div class="flex flex-wrap items-center gap-2">
+    <section aria-labelledby="player-buttons">
+      <p id="player-buttons" class="mb-2 text-[12px] font-semibold text-zinc-200">Player bar buttons</p>
+      <!-- Live preview: play/pause always shows; the rest follow the chips. -->
+      <div class="flex h-11 items-center gap-1 rounded-xl bg-[var(--chrome-behind,var(--color-surface))] px-3 text-zinc-300 ring-1 ring-inset ring-white/[0.06]" aria-hidden="true" data-player-preview>
+        {#if shown('playerShowShuffle')}<i class="ph ph-shuffle w-7 text-center text-base"></i>{/if}
+        {#if shown('playerShowPrev')}<i class="ph-fill ph-skip-back w-7 text-center text-base"></i>{/if}
+        <span class="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--color-accent)] text-white"><i class="ph-fill ph-play text-sm"></i></span>
+        {#if shown('playerShowNext')}<i class="ph-fill ph-skip-forward w-7 text-center text-base"></i>{/if}
+        {#if shown('playerShowRepeat')}<i class="ph ph-repeat w-7 text-center text-base"></i>{/if}
+        <span class="mx-2 h-2 flex-1 rounded-full bg-white/[0.08]"></span>
+        {#if shown('playerShowAddToPlaylist')}<i class="ph ph-plus-circle w-7 text-center text-base"></i>{/if}
+        {#if shown('playerShowSleepTimer')}<i class="ph ph-moon w-7 text-center text-base"></i>{/if}
+        {#if shown('playerShowLyrics')}<i class="ph ph-microphone-stage w-7 text-center text-base"></i>{/if}
+        {#if shown('playerShowQueue')}<i class="ph ph-queue w-7 text-center text-base"></i>{/if}
+        {#if shown('playerShowVolume')}<i class="ph ph-speaker-high w-7 text-center text-base"></i>{/if}
+        {#if shown('playerShowMore')}<i class="ph ph-dots-three w-7 text-center text-base"></i>{/if}
+      </div>
+      <div class="mt-3 flex flex-wrap gap-2">
         {#each PLAYER_BUTTONS as button (button.key)}
+          {@const on = shown(button.key)}
           <button
             type="button"
-            class="flex h-8 w-8 items-center justify-center rounded-lg transition-colors {$settingsStore[
-              button.key
-            ]
-              ? 'bg-[var(--color-accent)] text-white'
-              : 'bg-white/[0.06] text-zinc-400 hover:bg-white/[0.1] hover:text-white'}"
-            title={`${$settingsStore[button.key] ? 'Hide' : 'Show'} ${button.label}`}
-            aria-label={`${$settingsStore[button.key] ? 'Hide' : 'Show'} ${button.label}`}
-            aria-pressed={$settingsStore[button.key]}
-            onclick={() =>
-              updateSettings({ [button.key]: !$settingsStore[button.key] } as Partial<CherrySettings>)}
+            class="cherry-settings-button !pl-2.5"
+            title={`${on ? 'Hide' : 'Show'} ${button.label}`}
+            aria-label={`${on ? 'Hide' : 'Show'} ${button.label}`}
+            aria-pressed={on}
+            onclick={() => updateSettings({ [button.key]: !on } as Partial<CherrySettings>)}
           >
-            <i class="{$settingsStore[button.key] && button.key !== 'playerShowQueue' ? 'ph-fill' : 'ph'} {button.icon} text-xl leading-none"></i>
+            <i class="{on ? 'ph-fill' : 'ph'} {button.icon} text-base leading-none" aria-hidden="true"></i>{button.label}
           </button>
         {/each}
       </div>
-    </div>
+    </section>
   </div>
 </SettingsSection>

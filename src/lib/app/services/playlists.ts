@@ -324,6 +324,8 @@ export async function loadOpenPlaylist(playlist: Playlist, options: { preserveCo
       if (meta) patchPlaylist(playlist.browseId, {
         ...(meta.title ? { title: meta.title } : {}),
         ...(meta.author ? { author: meta.author } : {}),
+        ...(meta.authorAvatar ? { authorAvatar: meta.authorAvatar } : {}),
+        ...(meta.authorTarget ? { authorTarget: meta.authorTarget } : {}),
         ...(meta.thumbnails?.length ? { thumbnails: meta.thumbnails } : {}),
       });
       if (meta?.canEdit) {
@@ -431,6 +433,8 @@ export async function refreshEditedPlaylist(playlist: Playlist, addedTracks: Tra
       if (!stale() && meta) patchPlaylist(playlist.browseId, {
         ...(meta.title ? { title: meta.title } : {}),
         ...(meta.author ? { author: meta.author } : {}),
+        ...(meta.authorAvatar ? { authorAvatar: meta.authorAvatar } : {}),
+        ...(meta.authorTarget ? { authorTarget: meta.authorTarget } : {}),
         ...(meta.thumbnails?.length ? { thumbnails: meta.thumbnails } : {}),
       });
     }

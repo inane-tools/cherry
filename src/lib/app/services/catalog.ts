@@ -16,13 +16,11 @@ import { capturePlaylistAccount } from './playlistAccount';
 export type { AlbumPage, ArtistPage };
 
 // ── Artist ──────────────────────────────────────────────────────
-export const openArtistStore = writable<ArtistRef | null>(null);
 export const artistPageStore = writable<ArtistPage | null>(null);
 export const artistLoading = writable(false);
 export const artistError = writable<string | null>(null);
 
 // ── Album ───────────────────────────────────────────────────────
-export const openAlbumStore = writable<Album | null>(null);
 export const albumPageStore = writable<AlbumPage | null>(null);
 export const albumLoading = writable(false);
 export const albumError = writable<string | null>(null);
@@ -58,7 +56,6 @@ export async function loadArtistPage(artist: ArtistRef): Promise<void> {
     const page = get(pageStore);
     return id === artistSeq && account.current() && page.view === 'artist' && page.entity.browseId === artist.browseId;
   };
-  openArtistStore.set(artist);
   artistPageStore.set(null);
   artistError.set(null);
   artistLoading.set(true);
@@ -86,7 +83,6 @@ export async function loadAlbumPage(album: Album): Promise<void> {
     const page = get(pageStore);
     return id === albumSeq && account.current() && page.view === 'album' && page.entity.browseId === album.browseId;
   };
-  openAlbumStore.set(album);
   albumPageStore.set(null);
   albumError.set(null);
   albumLoading.set(true);
@@ -97,7 +93,6 @@ export async function loadAlbumPage(album: Album): Promise<void> {
     const resolved: Album = { ...album, title: page.title || album.title,
       artists: page.artists, year: page.year,
       thumbnails: page.thumbnails.length ? page.thumbnails : album.thumbnails };
-    openAlbumStore.set(resolved);
     pageStore.update(current => current.view === 'album' && current.entity.browseId === album.browseId
       ? { ...current, entity: resolved } : current);
   } catch (e) {

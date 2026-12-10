@@ -1,102 +1,68 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
   import AccountSettings from './settings/AccountSettings.svelte';
   import AppearanceSettings from './settings/AppearanceSettings.svelte';
   import PlayerSettings from './settings/PlayerSettings.svelte';
+  import ExperimentalSettings from './settings/ExperimentalSettings.svelte';
   import IntegrationsSettings from './settings/IntegrationsSettings.svelte';
   import DataSettings from './settings/DataSettings.svelte';
-  import ShortcutsSettings from './settings/ShortcutsSettings.svelte';
-  import DeveloperSettings from './settings/DeveloperSettings.svelte';
   import AboutSettings from './settings/AboutSettings.svelte';
+  import SettingsSection from '$lib/ui/components/SettingsSection.svelte';
+  import UpdateSettings from '$lib/ui/components/UpdateSettings.svelte';
+  import { go } from '$lib/app/services/navigation';
+  import { buildDate, versionName } from '$lib/app/services/release';
+  import logoUrl from '$lib/assets/logo.png';
 
-  // Each section is its own component in ./settings. This view owns the
-  // section chips, scroll tracking, which collapsible sections are open, and
-  // the two links between sections: signing out refreshes the data size, and
-  // "Clear everything" (which signs out) clears the account message.
+  // Each section is its own component in ./settings. This view owns which
+  // collapsible sections are open and the two links between sections:
+  // signing out refreshes the data size, and "Clear everything" (which signs
+  // out) clears the account message. The sections are one scrolling column;
+  // there is no chip bar to jump between them.
+  /** In the signed-out floating panel (SettingsOverlay) rather than the
+   *  page area: the panel keeps its accent wash and About inline. */
+  export let dialog = false;
+
   let account: AccountSettings | undefined;
   let data: DataSettings | undefined;
-
-  // ── Section chips ───────────────────────────────────────────────
-  const SECTIONS = [
-    { id: 'settings-account', label: 'Account' },
-    { id: 'settings-appearance', label: 'Appearance' },
-    { id: 'settings-player', label: 'Player' },
-    { id: 'settings-integrations', label: 'Integrations' },
-    { id: 'settings-data', label: 'Data' },
-    { id: 'settings-shortcuts', label: 'Shortcuts' },
-    { id: 'settings-about', label: 'About' },
-  ];
-  let activeSection = SECTIONS[0].id;
-  /** Collapsible sections, closed until opened or jumped to. */
-  let openSections: Record<string, boolean> = { 'settings-integrations': false, 'settings-shortcuts': false };
-  let chipsScrolled = false;
-  let chipBar: HTMLElement | undefined;
-  let scroller: HTMLElement | null = null;
-
-  /** The section whose top has passed under the chip bar is the current one. */
-  function syncActiveSection(): void {
-    if (!scroller || !chipBar) return;
-    chipsScrolled = scroller.scrollTop > 0;
-    const line = chipBar.getBoundingClientRect().bottom + 8;
-    let current = SECTIONS[0].id;
-    for (const section of SECTIONS) {
-      const node = scroller.querySelector<HTMLElement>(`#${section.id}`);
-      if (node && node.getBoundingClientRect().top <= line) current = section.id;
-    }
-    // At the very bottom the last sections may never reach the line.
-    if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2) current = SECTIONS[SECTIONS.length - 1].id;
-    activeSection = current;
-  }
-
-  function jumpTo(id: string): void {
-    const node = scroller?.querySelector<HTMLElement>(`#${id}`);
-    // Jumping to a collapsed section opens it; its top stays put while it grows.
-    if (id in openSections) openSections[id] = true;
-    if (!scroller || !node || !chipBar) return;
-    const offset = node.getBoundingClientRect().top - scroller.getBoundingClientRect().top - chipBar.offsetHeight;
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    scroller.scrollTo({ top: scroller.scrollTop + offset, behavior: reduce ? 'auto' : 'smooth' });
-    activeSection = id;
-  }
-
-  onMount(() => {
-    scroller = chipBar?.closest<HTMLElement>('.cherry-overlay-scroll') ?? null;
-    if (!scroller) return;
-    scroller.addEventListener('scroll', syncActiveSection, { passive: true });
-    return () => scroller?.removeEventListener('scroll', syncActiveSection);
-  });
+  /** Collapsible sections, closed until opened. */
+  let openSections: Record<string, boolean> = { 'settings-integrations': false, 'settings-experimental': false };
 </script>
 
-<div class="relative mx-auto max-w-4xl">
-  <!-- The same shallow accent wash as the app shell, scrolling with the page. -->
-  <div class="cherry-dialog-wash pointer-events-none absolute -inset-x-6 -top-6 h-56" aria-hidden="true"></div>
-  <header class="relative mb-3">
+<div class="relative mx-auto max-w-4xl {dialog ? '' : 'pt-6'}" data-settings-page={dialog ? undefined : ''} data-settings-content>
+  {#if dialog}
+    <!-- The same shallow accent wash as the app shell, scrolling with the panel. -->
+    <div class="cherry-dialog-wash pointer-events-none absolute -inset-x-6 -top-6 h-56" aria-hidden="true"></div>
+  {/if}
+  <header class="relative mb-5">
     <h1 class="text-[26px] font-extrabold tracking-tight text-white sm:text-[32px]">Settings</h1>
   </header>
 
-  <!-- Sticky offsets are measured inside the scroller's 24px padding, so -top-6
-       pins the bar flush with the dialog's top edge. -->
-  <nav bind:this={chipBar} class="cherry-chip-bar sticky -top-6 z-[5] -mx-6 mb-3 pb-4 pl-6 pr-14 pt-3" class:scrolled={chipsScrolled} aria-label="Settings sections">
-    <div class="flex flex-wrap gap-2">
-      {#each SECTIONS as section (section.id)}
-        <button
-          class="shrink-0 rounded-full px-3.5 py-1.5 text-[12px] font-semibold transition-colors {activeSection === section.id ? 'bg-white text-black' : 'cherry-nav-button text-zinc-200'}"
-          aria-current={activeSection === section.id ? 'true' : undefined}
-          onclick={() => jumpTo(section.id)}
-        >{section.label}</button>
-      {/each}
-    </div>
-  </nav>
-
   <div class="flex flex-col gap-3">
     <AccountSettings bind:this={account} onSignedOut={() => data?.refreshCacheLabel()} />
+    <IntegrationsSettings bind:open={openSections['settings-integrations']} />
     <AppearanceSettings />
     <PlayerSettings />
-    <IntegrationsSettings bind:open={openSections['settings-integrations']} />
     <DataSettings bind:this={data} onCleared={() => account?.clearMessage()} />
-    <ShortcutsSettings bind:open={openSections['settings-shortcuts']} />
-    <DeveloperSettings />
-    <AboutSettings />
-
+    <ExperimentalSettings bind:open={openSections['settings-experimental']} />
+    <!-- Updates stay in Settings; the About page is for reading. -->
+    <SettingsSection id="settings-updates" title="Updates" description="New versions of Cherry, checked at startup.">
+      <UpdateSettings />
+    </SettingsSection>
+    {#if dialog}
+      <!-- Signed out, the About page would open behind the sign-in gate, so
+           the panel keeps About (and its disclaimer) inline. -->
+      <AboutSettings />
+    {:else}
+      <button type="button" data-about-link
+        class="cherry-card flex items-center gap-3 rounded-xl bg-[var(--color-card)] p-5 text-left transition-colors hover:bg-white/[0.06]"
+        onclick={() => go('about')}>
+        <img src={logoUrl} alt="" draggable="false" class="h-8 w-8 shrink-0" />
+        <span class="min-w-0 flex-1">
+          <span class="block text-[14px] font-semibold text-white">About Cherry</span>
+          <!-- "v2.4.0 Wakkanai · build date": the version with its codename, then the build. -->
+          <span class="block text-[11px] tabular-nums text-zinc-500">{[`v${versionName(__APP_VERSION__)}`, buildDate(__CHERRY_BUILD__)].filter(Boolean).join(' · ')}</span>
+        </span>
+        <i class="ph ph-caret-right text-base text-zinc-500" aria-hidden="true"></i>
+      </button>
+    {/if}
   </div>
 </div>

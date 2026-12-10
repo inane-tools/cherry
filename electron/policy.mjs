@@ -34,3 +34,10 @@ export function externalUrl(value) {
   if (url.protocol !== 'https:' || url.username || url.password) throw new Error('Only HTTPS external links are supported');
   return url.href;
 }
+
+/** Whether a screen point lies inside window bounds (both in screen DIPs). */
+export function pointInBounds(point, bounds) {
+  if (!point || !bounds) return false;
+  return point.x >= bounds.x && point.x < bounds.x + bounds.width
+    && point.y >= bounds.y && point.y < bounds.y + bounds.height;
+}
