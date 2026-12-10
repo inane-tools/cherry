@@ -15,6 +15,7 @@ vi.mock('./menus', () => ({
 vi.mock('./platform', () => ({ errorMessage: vi.fn() }));
 vi.mock('./radio', () => ({ playRadio: mocks.radio }));
 vi.mock('./navigation', () => ({ openPage: vi.fn() }));
+vi.mock('./mixes', () => ({ openMix: vi.fn() }));
 import { playCarouselEntry } from './browse';
 import type { HomeSection } from '$lib/infra/ytmusic/rawHome';
 import type { CarouselEntry } from '$lib/ui/components/carouselTypes';
@@ -150,4 +151,24 @@ it('opens user-channel cards as profiles without autoplay or artist navigation',
   expect(items.map(item => item.label)).toEqual(['Open profile']);
   await items[0].action();
   expect(openPage).toHaveBeenCalledTimes(2);
+});
+
+it('opens a mix card on its own page instead of playing it; its play button still plays', async () => {
+  const { openMix } = await import('./mixes');
+  vi.clearAllMocks();
+  const thumbnails = [{ url: 'https://image.test/mix' }];
+  // A Home mix: an RD playlist with the watch endpoint playback would use.
+  const mix: CarouselEntry = { key: 'c:VLRDmix', browseId: 'VLRDmix', title: 'My Mix 1', kind: 'card', thumbnails, playback: { playlistId: 'RDmix', params: 'wAEB' } };
+  await selectCarouselEntry(section, mix);
+  expect(openMix).toHaveBeenCalledWith({ playlistId: 'RDmix', params: 'wAEB' }, 'My Mix 1', thumbnails);
+  expect(mocks.radio).not.toHaveBeenCalled();
+  // Without an endpoint, the mix's own playlist.
+  await selectCarouselEntry(section, { key: 'c:RDother', browseId: 'RDother', title: 'Other', kind: 'card', thumbnails: [] });
+  expect(openMix).toHaveBeenLastCalledWith({ playlistId: 'RDother' }, 'Other', []);
+  // A card that is only a playback endpoint (a station).
+  await selectCarouselEntry(section, { key: 'c:x', title: 'Station', kind: 'card', thumbnails: [], playback: { videoId: 'seed' } });
+  expect(openMix).toHaveBeenLastCalledWith({ videoId: 'seed' }, 'Station', []);
+  expect(openPlaylist).not.toHaveBeenCalled();
+  await playCarouselEntry(section, mix);
+  expect(mocks.radio).toHaveBeenCalledWith({ playlistId: 'RDmix', params: 'wAEB' }, { title: 'My Mix 1' });
 });

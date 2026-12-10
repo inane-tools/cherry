@@ -26,3 +26,29 @@ it('keeps separate visit identities and marks history traversal for scroll resto
   go('home'); expect(get(pageVisitStore).token).not.toBe(home);
   expect(get(pageVisitStore).restore).toBe(false);
 });
+
+it('opens Settings as a page that Back (or closing it) leaves', async () => {
+  const { openSettings, closeSettings, settingsOpen } = await import('./navigation');
+  go('explore');
+  playerExpanded.set(true);
+  go('settings');
+  expect(get(pageStore)).toEqual({ view: 'settings' });
+  expect(get(settingsOpen)).toBe(true);
+  expect(get(playerExpanded)).toBe(false);
+  // Opening it again adds no history; closing returns to where it was opened.
+  openSettings();
+  closeSettings();
+  expect(get(pageStore)).toEqual({ view: 'explore' });
+  expect(get(settingsOpen)).toBe(false);
+  closeSettings(); // not on Settings: nothing happens
+  expect(get(pageStore)).toEqual({ view: 'explore' });
+});
+
+it('opens About as a page of its own that Back leaves', async () => {
+  const { back } = await import('./navigation');
+  go('settings');
+  go('about');
+  expect(get(pageStore)).toEqual({ view: 'about' });
+  back();
+  expect(get(pageStore)).toEqual({ view: 'settings' });
+});

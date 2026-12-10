@@ -6,8 +6,9 @@
    */
   export let title = '';
   export let description = '';
-  /** `accent` highlights the app/about card; `warn` the disclaimer. */
-  export let tone: 'default' | 'accent' | 'warn' = 'default';
+  /** `accent` highlights the app/about card; `tint` (the disclaimer) is an
+   *  opaque card tinted with the accent, so nothing behind it shows through. */
+  export let tone: 'default' | 'accent' | 'tint' = 'default';
   /** Smaller title, used by the account section's username. */
   export let compact = false;
   /** Only reveal the description while hovering the header. */
@@ -19,45 +20,64 @@
   export let open = false;
   /** Anchor for the section chips at the top of Settings. */
   export let id: string | undefined = undefined;
+  /** Makes the header a toggle for something inside the body while the body
+   *  itself stays visible (Account uses it for the brand account list). */
+  export let onToggle: (() => void) | undefined = undefined;
+  /** Whether what `onToggle` controls is shown. */
+  export let expanded = false;
 
-  function toggle(): void {
+  $: toggles = collapsible || !!onToggle;
+
+  /** Buttons in the header (the action slot) do their own thing; their clicks
+   *  and Enter/Space keys bubble here and must not also toggle the section. */
+  function fromControl(event: Event): boolean {
+    const target = event.target as Element | null;
+    return target !== event.currentTarget && !!target?.closest('button, a, input, select, textarea');
+  }
+
+  function toggle(event: Event): void {
+    if (!toggles || fromControl(event)) return;
     if (collapsible) open = !open;
+    else onToggle?.();
   }
 
   function onHeaderKey(event: KeyboardEvent): void {
-    if (!collapsible) return;
+    if (!toggles || fromControl(event)) return;
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
-      toggle();
+      toggle(event);
     }
   }
 
   $: shell =
     tone === 'accent'
       ? 'bg-gradient-to-br from-[var(--color-accent)]/10 to-transparent'
-      : tone === 'warn'
-        ? 'bg-amber-500/5'
+      : tone === 'tint'
+        ? 'bg-[color-mix(in_srgb,var(--color-accent)_14%,var(--color-card))]'
         : 'bg-[var(--color-card)]';
 
-  $: titleClass = tone === 'warn' ? 'text-amber-200' : 'text-white';
+  $: titleClass = tone === 'tint' ? 'text-[var(--color-accent2)]' : 'text-white';
   $: titleSize = compact
     ? 'text-[13px] font-semibold'
     : 'text-[18px] font-extrabold tracking-tight sm:text-[20px]';
 </script>
 
-<section {id} data-settings-section={id ? '' : undefined} class="rounded-xl px-5 py-4 {shell}">
+<section {id} data-settings-section={id ? '' : undefined} class="cherry-card rounded-xl p-5 {shell}">
   <!-- svelte-ignore a11y_no_noninteractive_tabindex : role is `button` whenever the tabindex is set -->
   <div
-    class="group flex items-center gap-3 {collapsible ? 'cursor-pointer select-none' : ''}"
-    role={collapsible ? 'button' : undefined}
-    tabindex={collapsible ? 0 : undefined}
-    aria-expanded={collapsible ? open : undefined}
+    class="group flex items-center gap-3 {toggles ? 'cursor-pointer select-none' : ''}"
+    role={toggles ? 'button' : undefined}
+    tabindex={toggles ? 0 : undefined}
+    aria-expanded={collapsible ? open : onToggle ? expanded : undefined}
     onclick={toggle}
     onkeydown={onHeaderKey}
   >
     <slot name="leading" />
     <div class="min-w-0 flex-1">
-      <h2 class="{titleSize} leading-tight {titleClass}">{title}</h2>
+      <h2 class="{titleSize} leading-tight {titleClass}">{title}{#if onToggle && !collapsible}<i
+          class="{expanded ? 'ph ph-caret-up' : 'ph ph-caret-down'} ml-1.5 align-middle text-sm text-zinc-500"
+          aria-hidden="true"
+        ></i>{/if}</h2>
       {#if description}
         <p
           class="mt-0.5 text-[11px] leading-relaxed text-zinc-500 {hoverDescription

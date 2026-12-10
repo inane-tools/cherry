@@ -187,6 +187,8 @@ export interface PlaylistMeta {
   canEdit?: boolean;
   title?: string;
   author?: string;
+  authorAvatar?: string;
+  authorTarget?: { browseId: string; params?: string; pageType?: string };
   description?: string;
   thumbnails?: Thumbnail[];
 }
@@ -207,7 +209,7 @@ export async function getPlaylistMeta(
   // time just to show its description/art, so the description always lagged
   // behind the (already-streamed) track list; now a re-open shows it instantly.
   return cached(
-    `meta:${getActiveChannel()}:${browseId}:creator-v3:${sessionKey(session)}`,
+    `meta:${getActiveChannel()}:${browseId}:creator-v5:${sessionKey(session)}`,
     TTL.playlist,
     async () => {
       try {
@@ -222,6 +224,8 @@ export async function getPlaylistMeta(
           canEdit: header.canEdit,
           title: header.title,
           author: header.author,
+          authorAvatar: header.authorAvatar,
+          authorTarget: header.authorTarget,
           description: header.description,
           thumbnails: header.thumbnails,
         };

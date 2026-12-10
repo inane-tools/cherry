@@ -3,7 +3,7 @@ vi.mock('./platform', () => ({ isDesktop: vi.fn(() => false) }));
 vi.mock('$lib/desktop/core', () => ({ invoke: vi.fn() }));
 import { isDesktop } from './platform';
 import { invoke } from '$lib/desktop/core';
-import { applyArtworkTheme, applyCustomAccent, coordinateArtworkPresentation, setAccentSource, resetArtworkTheme, previewCustomAccent, restoreStartupAppearance } from './theme';
+import { THEME_TRANSITION_MS, applyArtworkTheme, applyCustomAccent, coordinateArtworkPresentation, setAccentSource, resetArtworkTheme, previewCustomAccent, restoreStartupAppearance } from './theme';
 
 afterEach(() => { setAccentSource('song'); resetArtworkTheme(); vi.mocked(isDesktop).mockReturnValue(false); vi.unstubAllGlobals(); });
 it('waits for artwork presentation before committing a prepared theme', async () => {
@@ -76,4 +76,45 @@ it('releases decoded theme artwork before awaiting the expanded presentation', a
     expect(canvas?.height).toBe(0);
     release(); await request;
   } finally { release?.(); stop(); }
+});
+
+it('marks the window while theme colours animate, so elements follow them instead of chasing', () => {
+  vi.useFakeTimers();
+  const root = document.documentElement;
+  try {
+    root.classList.add('theme-ready');
+    applyCustomAccent('#00ff00');
+    expect(root.classList.contains('theme-changing')).toBe(true);
+    vi.advanceTimersByTime(THEME_TRANSITION_MS);
+    expect(root.classList.contains('theme-changing')).toBe(true);
+    vi.advanceTimersByTime(60);
+    expect(root.classList.contains('theme-changing')).toBe(false);
+    // Colour-picker previews skip the animation altogether.
+    previewCustomAccent('#0000ff');
+    expect(root.classList.contains('theme-changing')).toBe(false);
+  } finally {
+    root.classList.remove('theme-ready', 'theme-changing');
+    vi.useRealTimers();
+  }
+});
+
+it('leaves the window alone when the next song brings the same colours', () => {
+  vi.useFakeTimers();
+  const root = document.documentElement;
+  try {
+    root.classList.add('theme-ready');
+    applyCustomAccent('#336699');
+    vi.advanceTimersByTime(THEME_TRANSITION_MS + 60);
+    expect(root.classList.contains('theme-changing')).toBe(false);
+    // Same colour: no transition mark, so no whole-window restyle.
+    applyCustomAccent('#336699');
+    expect(root.classList.contains('theme-changing')).toBe(false);
+    // A preview in between still lets the committed colour apply.
+    previewCustomAccent('#ff0000');
+    applyCustomAccent('#336699');
+    expect(root.classList.contains('theme-changing')).toBe(true);
+  } finally {
+    root.classList.remove('theme-ready', 'theme-changing');
+    vi.useRealTimers();
+  }
 });

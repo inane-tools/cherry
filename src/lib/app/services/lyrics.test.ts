@@ -14,7 +14,7 @@ import { activeLyricAt, lyricsStore, startLyrics, toggleLyrics } from './lyrics'
 const data = { synced: true, lines: [{ text: 'First', startSeconds: 1, endSeconds: 3 }, { text: 'Second', startSeconds: 5, endSeconds: 7 }] };
 it('shows nothing when neither lyrics source has a result', async () => {
   authStore.set({ kind: 'cookie', cookie: 'missing', savedAt: 0 });
-  settingsStore.update(s => ({ ...s, lyricsLookupEnabled: true }));
+  settingsStore.update(s => ({ ...s }));
   mocks.fetch.mockResolvedValue(null);
   const stop = startLyrics();
   try {
@@ -25,11 +25,10 @@ it('shows nothing when neither lyrics source has a result', async () => {
 });
 beforeEach(() => {
   mocks.fetch.mockReset(); mocks.timing.mockReset().mockResolvedValue(null);
-  settingsStore.update(s => ({ ...s, lyricsLookupEnabled: false }));
 });
 it('finds LRCLIB lyrics before the strip is enabled and does not reload when toggled', async () => {
   authStore.set({ kind: 'cookie', cookie: 'lookup-off-test', savedAt: 0 });
-  settingsStore.update(s => ({ ...s, lyricsEnabled: false, lyricsLookupEnabled: true }));
+  settingsStore.update(s => ({ ...s, lyricsEnabled: false }));
   mocks.fetch.mockResolvedValue(null);
   mocks.timing.mockResolvedValue(data);
   const stop = startLyrics();
@@ -53,7 +52,7 @@ it('serializes quick lyrics toggles instead of saving the same stale value twice
 });
 it('does not publish untimed lyrics as ready while synchronized lyrics are still loading', async () => {
   authStore.set({ kind: 'cookie', cookie: 'timing-test', savedAt: 0 });
-  settingsStore.update(s => ({ ...s, lyricsEnabled: true, lyricsLookupEnabled: true }));
+  settingsStore.update(s => ({ ...s, lyricsEnabled: true }));
   const plain = { synced: false, lines: [{ text: 'First' }] };
   mocks.fetch.mockResolvedValue(plain);
   let resolve!: (value: typeof data | null) => void;
@@ -69,7 +68,7 @@ it('does not publish untimed lyrics as ready while synchronized lyrics are still
 });
 it('only publishes the untimed result after timing lookup confirms there is none', async () => {
   authStore.set({ kind: 'cookie', cookie: 'plain-test', savedAt: 0 });
-  settingsStore.update(s => ({ ...s, lyricsEnabled: true, lyricsLookupEnabled: true }));
+  settingsStore.update(s => ({ ...s, lyricsEnabled: true }));
   const plain = { synced: false, lines: [{ text: 'First' }] };
   mocks.fetch.mockResolvedValue(plain);
   let resolve!: (value: null) => void;
@@ -82,18 +81,51 @@ it('only publishes the untimed result after timing lookup confirms there is none
     await vi.waitFor(() => expect(get(lyricsStore)).toEqual({ status: 'ready', data: plain }));
   } finally { stop(); }
 });
-it('suspends lyrics in video mode, ignores pending results and resumes on returning to audio', async () => {
-  authStore.set({ kind: 'cookie', cookie: 'one', savedAt: 0 });
+it('keeps synced lyrics in video mode only when they are timed to the video', async () => {
+  authStore.set({ kind: 'cookie', cookie: 'video-mode', savedAt: 0 });
+  settingsStore.update(s => ({ ...s }));
   const pending: ((value: typeof data) => void)[] = [];
   mocks.fetch.mockImplementation(() => new Promise(resolve => pending.push(resolve)));
   const stop = startLyrics();
   try {
+    await vi.waitFor(() => expect(mocks.fetch).toHaveBeenCalledOnce());
+    // The music video plays: the song's lyrics (YouTube's, timed to the
+    // album track) are dropped; LRCLIB is asked with the video's length.
+    mocks.timing.mockResolvedValue(data);
+    playerStore.set({ track: { videoId: 'v', title: 'T', artists: [{ name: 'A' }] }, durationSeconds: 245 } as never);
     videoMode.set(true);
-    pending[0](data); await Promise.resolve();
-    expect(get(lyricsStore)).toEqual({ status: 'idle', data: null });
-    expect(mocks.fetch).toHaveBeenCalledOnce();
-    videoMode.set(false);
-    expect(mocks.fetch).toHaveBeenCalledTimes(2);
+    pending[0](data);
+    await vi.waitFor(() => expect(get(lyricsStore)).toEqual({ status: 'ready', data }));
+    expect(mocks.timing).toHaveBeenLastCalledWith(expect.objectContaining({ videoId: 'v' }), 245);
+    expect(mocks.fetch).toHaveBeenCalledOnce(); // never YouTube's for the video
+  } finally { stop(); videoMode.set(false); playerStore.set({ track: { videoId: 'a' } } as never); }
+});
+it('in video mode, passes the song\'s lyrics on untimed when none are timed to the video', async () => {
+  authStore.set({ kind: 'cookie', cookie: 'video-untimed', savedAt: 0 });
+  mocks.fetch.mockResolvedValue(data);
+  videoMode.set(true);
+  const stop = startLyrics();
+  try {
+    // No LRCLIB match for the video's length: YouTube's lyrics (timed to the
+    // album track) come through with their timing dropped, for the Lyrics
+    // view rather than captions.
+    await vi.waitFor(() => expect(get(lyricsStore)).toEqual({ status: 'ready', data: {
+      synced: false, lines: [{ text: 'First' }, { text: 'Second' }] } }));
+    stop();
+    // LRCLIB's plain lyrics are used as they are, without asking YouTube.
+    mocks.fetch.mockClear();
+    mocks.timing.mockResolvedValue({ synced: false, lines: [{ text: 'Plain' }] });
+    authStore.set({ kind: 'cookie', cookie: 'video-untimed-2', savedAt: 0 });
+    const again = startLyrics();
+    await vi.waitFor(() => expect(get(lyricsStore)).toEqual({ status: 'ready', data: { synced: false, lines: [{ text: 'Plain' }] } }));
+    again();
+    expect(mocks.fetch).not.toHaveBeenCalled();
+    // Nothing anywhere: no lyrics.
+    mocks.timing.mockResolvedValue(null); mocks.fetch.mockResolvedValue(null);
+    authStore.set({ kind: 'cookie', cookie: 'video-untimed-3', savedAt: 0 });
+    const third = startLyrics();
+    await vi.waitFor(() => expect(get(lyricsStore)).toEqual({ status: 'missing', data: null }));
+    third();
   } finally { stop(); videoMode.set(false); }
 });
 it('respects instrumental gaps and seeking backwards', () => {
@@ -106,7 +138,10 @@ it('ignores old-track responses and does not refetch on position updates', async
   mocks.fetch.mockImplementation(() => new Promise(resolve => pending.push(resolve)));
   const stop = startLyrics();
   try {
+    // LRCLIB is asked first (no match here), so YouTube's request follows a tick later.
+    await vi.waitFor(() => expect(pending).toHaveLength(1));
     playerStore.update(s => ({ ...s, track: { ...s.track!, videoId: 'b' } }));
+    await vi.waitFor(() => expect(pending).toHaveLength(2));
     pending[0](data); await Promise.resolve();
     expect(get(lyricsStore).status).toBe('loading');
     pending[1](data);
@@ -120,6 +155,7 @@ it('clears stale lyrics when disabled or signed out while a request is pending',
   mocks.fetch.mockImplementation(() => new Promise(done => { resolve = done; }));
   const stop = startLyrics();
   try {
+    await vi.waitFor(() => expect(mocks.fetch).toHaveBeenCalled());
     authStore.set(null); resolve(data); await Promise.resolve();
     expect(get(lyricsStore)).toEqual({ status: 'idle', data: null });
     settingsStore.update(s => ({ ...s, lyricsEnabled: false }));

@@ -1,3 +1,4 @@
+import { THEME_TRANSITION_MS } from '$lib/app/services/theme';
 /** Crossfade painted washes once per committed accent change. */
 export function accentWash(node: HTMLElement, options: { enabled?: boolean } = {}) {
   const root = document.documentElement;
@@ -40,7 +41,8 @@ export function accentWash(node: HTMLElement, options: { enabled?: boolean } = {
     if (!enabled || !previous || !layer.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       settle(); return;
     }
-    const timing = { duration: 240, easing: 'cubic-bezier(0.37, 0, 0.63, 1)', fill: 'forwards' as const };
+    // The same clock as the root tokens, so the wash and the chrome land together.
+    const timing = { duration: THEME_TRANSITION_MS, easing: 'cubic-bezier(0.37, 0, 0.63, 1)', fill: 'forwards' as const };
     animations = [previous.animate([{ opacity: 1 }, { opacity: 0 }], timing), layer.animate([{ opacity: 0 }, { opacity: 1 }], timing)];
     animations[1].onfinish = () => { if (!destroyed && layers.at(-1) === layer) settle(); };
   }

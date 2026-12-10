@@ -60,8 +60,11 @@
     const first = scroller.firstElementChild as HTMLElement | null;
     const step = (first?.offsetWidth ?? 160) + (layout === 'songs' ? 16 : 12);
     const styles = getComputedStyle(scroller);
-    const queueInset = Number.parseFloat(styles.getPropertyValue('--cherry-carousel-right-bleed') || styles.getPropertyValue('--cherry-queue-inset')) || 0;
-    const sidebarInset = Number.parseFloat(styles.getPropertyValue('--cherry-carousel-left-bleed') || styles.getPropertyValue('--cherry-sidebar-inset')) || 0;
+    const px = (name: string) => Number.parseFloat(styles.getPropertyValue(name)) || 0;
+    // Measured bleeds first; before measuring, the queue plus a right-side
+    // sidebar on the right, and a left-side sidebar (or the raw width) on the left.
+    const queueInset = px('--cherry-carousel-right-bleed') || px('--cherry-queue-inset') + px('--cherry-inset-right');
+    const sidebarInset = px('--cherry-carousel-left-bleed') || px('--cherry-inset-left') || px('--cherry-sidebar-inset');
     const count = Math.max(1, Math.floor((scroller.clientWidth - queueInset - sidebarInset) / step));
     scroller.scrollBy({ left: direction * step * count, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }
@@ -94,11 +97,11 @@
   {/if}
 
   <div bind:this={scroller} use:watchSize onscroll={measure}
-    style:width={presentation === 'carousel' ? 'calc(100% + var(--cherry-carousel-right-bleed, var(--cherry-queue-inset, 0px)) + var(--cherry-carousel-left-bleed, var(--cherry-sidebar-inset, 0px)))' : undefined}
-    style:margin-left={presentation === 'carousel' ? 'calc(-1 * var(--cherry-carousel-left-bleed, var(--cherry-sidebar-inset, 0px)))' : undefined}
-    style:padding-left={presentation === 'carousel' ? 'var(--cherry-carousel-left-bleed, var(--cherry-sidebar-inset, 0px))' : undefined}
-    style:scroll-padding-left={presentation === 'carousel' ? 'var(--cherry-carousel-left-bleed, var(--cherry-sidebar-inset, 0px))' : undefined}
-    style:padding-right={presentation === 'carousel' ? 'calc(24px + var(--cherry-carousel-right-bleed, var(--cherry-queue-inset, 0px)))' : undefined}
+    style:width={presentation === 'carousel' ? 'calc(100% + var(--cherry-carousel-right-bleed, calc(var(--cherry-queue-inset, 0px) + var(--cherry-inset-right, 0px))) + var(--cherry-carousel-left-bleed, var(--cherry-inset-left, 0px)))' : undefined}
+    style:margin-left={presentation === 'carousel' ? 'calc(-1 * var(--cherry-carousel-left-bleed, var(--cherry-inset-left, 0px)))' : undefined}
+    style:padding-left={presentation === 'carousel' ? 'var(--cherry-carousel-left-bleed, var(--cherry-inset-left, 0px))' : undefined}
+    style:scroll-padding-left={presentation === 'carousel' ? 'var(--cherry-carousel-left-bleed, var(--cherry-inset-left, 0px))' : undefined}
+    style:padding-right={presentation === 'carousel' ? 'calc(24px + var(--cherry-carousel-right-bleed, calc(var(--cherry-queue-inset, 0px) + var(--cherry-inset-right, 0px))))' : undefined}
     data-page-scroll-key={presentation === 'carousel' ? scrollKey : undefined}
     style:grid-template-rows={presentation === 'carousel' && rowLayout ? `repeat(${Math.max(1, Math.min(6, rows))}, minmax(0, auto))` : undefined}
     style:grid-template-columns={presentation === 'grid' ? 'repeat(auto-fill, minmax(min(100%, 9rem), 1fr))' : undefined}

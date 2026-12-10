@@ -40,6 +40,7 @@ vi.mock('./adaptiveVideo', () => ({
 }));
 
 const { authStore } = await import('./auth');
+const { playerExpanded } = await import('./layout');
 const player = await import('./player');
 const { clearQueue, setShuffle, setRepeat, queueStore } = await import('./queue');
 
@@ -66,6 +67,8 @@ beforeEach(() => {
   clearQueue();
   player.videoMode.set(false);
   player.videoPreferred.set(false);
+  // Video plays only in the big player; the video tests run with it open.
+  playerExpanded.set(true);
   setShuffle(false);
   authStore.set({ kind: 'cookie', cookie: 'SID=x', savedAt: 0 } satisfies AuthSession);
 });
@@ -271,6 +274,15 @@ describe('loadCurrent', () => {
     await done;
     expect(pending).toHaveLength(1);
     expect(get(player.playerStore).status).toBe('idle');
+  });
+
+  it('prepares the decipher-capable client before the first play', async () => {
+    const { getInnertube } = await import('$lib/infra/ytmusic/InnertubeClient');
+    vi.mocked(getInnertube).mockClear();
+    player.warmup();
+    const session = { kind: 'cookie', cookie: 'SID=warm', savedAt: 0 } satisfies AuthSession;
+    authStore.set(session);
+    expect(getInnertube).toHaveBeenCalledWith(session, { retrievePlayer: true });
   });
 
   it('does not start a stream that resolves after sign-out clears the queue', async () => {
@@ -862,6 +874,93 @@ describe('video surfaces', () => {
       frameSurface.destroy();
       frame.remove(); backdrop.remove();
       await player.stopPlayback(); await player.setVideoMode(false);
+    }
+  });
+});
+
+describe('video only in the big player', () => {
+  it('plays audio while the player is collapsed, keeping the video choice', async () => {
+    playerExpanded.set(false);
+    player.videoPreferred.set(true);
+    const start = player.playTracks([track('song')]); await flush();
+    expect(pending[0].videoId).toBe('song');
+    pending[0].resolve('https://media/song'); await start;
+    expect(get(player.videoMode)).toBe(false);
+    expect(get(player.videoPreferred)).toBe(true);
+    await player.stopPlayback();
+  });
+
+  it('switches to the video on expanding and back to audio on collapsing, from the same position', async () => {
+    playerExpanded.set(false);
+    player.videoPreferred.set(true);
+    const host = document.createElement('div'); const surface = player.videoSurface(host);
+    const start = player.playTracks([track('song')]); await flush();
+    pending[0].resolve('https://media/song'); await start;
+    player.playerStore.update(s => ({ ...s, status: 'playing', positionSeconds: 30 }));
+    playerExpanded.set(true); await flush();
+    expect(pending[1].videoId).toBe('official');
+    pending[1].resolve('https://media/video'); await flush();
+    const video = host.querySelector('video')!;
+    Object.defineProperty(video, 'duration', { value: 200, configurable: true });
+    video.dispatchEvent(new Event('loadedmetadata'));
+    expect(video.currentTime).toBe(30);
+    expect(get(player.videoMode)).toBe(true);
+    player.playerStore.update(s => ({ ...s, status: 'playing', positionSeconds: 50 }));
+    playerExpanded.set(false); await flush();
+    expect(pending[2].videoId).toBe('song');
+    pending[2].resolve('https://media/song-again'); await flush();
+    expect(get(player.videoMode)).toBe(false);
+    expect(get(player.videoPreferred)).toBe(true);
+    await player.stopPlayback(); surface.destroy();
+  });
+
+  it('only remembers the choice when it changes with the player collapsed', async () => {
+    const start = player.playTracks([track('song')]); await flush();
+    pending[0].resolve('https://media/song'); await start;
+    playerExpanded.set(false);
+    await player.setVideoMode(true); await flush();
+    expect(pending).toHaveLength(1);
+    expect(get(player.videoPreferred)).toBe(true);
+    await player.stopPlayback();
+  });
+
+  it('does not reload a song without a video when the player opens or closes', async () => {
+    const { getMusicVideo } = await import('$lib/infra/ytmusic/InnertubeClient');
+    player.videoPreferred.set(true);
+    vi.mocked(getMusicVideo).mockResolvedValueOnce(null);
+    const start = player.playTracks([track('audio-only')]); await flush();
+    pending[0].resolve('https://media/audio-only'); await start;
+    playerExpanded.set(false); await flush();
+    playerExpanded.set(true); await flush();
+    expect(pending).toHaveLength(1);
+    await player.stopPlayback();
+  });
+});
+
+describe('developer log', () => {
+  it('records what the CDN answers for a source that failed, without the URL', async () => {
+    const { settingsStore } = await import('./settings');
+    const { devLogStore, clearDevLog } = await import('./devLog');
+    settingsStore.update(settings => ({ ...settings, devToolsEnabled: true }));
+    const cdn = vi.fn(async () => new Response('', { status: 403, headers: { 'content-type': 'text/plain' } }));
+    vi.stubGlobal('fetch', cdn);
+    try {
+      clearDevLog();
+      const started = player.playTracks([track('refused')]);
+      await flush();
+      pending[0].resolve('https://rr1.googlevideo.com/videoplayback?itag=18&c=WEB_REMIX&sig=secret');
+      await started;
+      const el = vi.mocked(HTMLMediaElement.prototype.play).mock.contexts.at(-1) as HTMLMediaElement;
+      el.dispatchEvent(new Event('error'));
+      await flush();
+      expect(new Headers((cdn.mock.calls[0] as unknown as [string, RequestInit])[1].headers).get('range')).toBe('bytes=0-');
+      const messages = get(devLogStore).map(entry => entry.message);
+      expect(messages).toContain('Source check (itag 18, client WEB_REMIX): HTTP 403, text/plain, no length');
+      expect(messages.join(' ')).not.toContain('secret');
+    } finally {
+      vi.unstubAllGlobals();
+      settingsStore.update(settings => ({ ...settings, devToolsEnabled: false }));
+      await player.stopPlayback();
     }
   });
 });

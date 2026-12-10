@@ -95,3 +95,25 @@ it.each([[0, 0], [320, 0], [0, 72], [320, 240]])('pages through the accessible c
     expect(viewport.scrollBy).toHaveBeenLastCalledWith({ left: -344, behavior: 'auto' });
   } finally { await unmount(component); target.remove(); }
 });
+
+it('counts a right-side sidebar with the queue when paging', async () => {
+  let resize = () => {};
+  vi.stubGlobal('ResizeObserver', class { constructor(callback: () => void) { resize = callback; } observe() {} disconnect() {} });
+  const target = document.createElement('div'); document.body.append(target);
+  const entries: CarouselEntry[] = Array.from({ length: 8 }, (_, index) => ({ key: `s:${index}`, title: `Song ${index}`, kind: 'song', thumbnails: [] }));
+  const component = mount(Carousel, { target, props: { entries, onSelect: vi.fn(), onPlay: vi.fn() } });
+  try {
+    await tick();
+    const viewport = target.querySelector<HTMLElement>('.cherry-carousel')!;
+    viewport.style.setProperty('--cherry-queue-inset', '320px');
+    viewport.style.setProperty('--cherry-inset-right', '240px');
+    viewport.style.setProperty('--cherry-inset-left', '0px');
+    Object.defineProperty(viewport, 'clientWidth', { value: 400 + 320 + 240 });
+    Object.defineProperty(viewport, 'scrollWidth', { value: 1000 + 560 });
+    Object.defineProperty(viewport.firstElementChild, 'offsetWidth', { value: 160 });
+    viewport.scrollBy = vi.fn();
+    resize(); await tick();
+    target.querySelector<HTMLButtonElement>('[aria-label="Scroll right"]')!.click();
+    expect(viewport.scrollBy).toHaveBeenCalledWith({ left: 344, behavior: 'auto' });
+  } finally { await unmount(component); target.remove(); }
+});

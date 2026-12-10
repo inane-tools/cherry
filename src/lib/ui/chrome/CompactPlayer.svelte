@@ -2,7 +2,8 @@
   // The floating compact player bar (the collapsed state of PlayerBar).
   import { openContextMenu } from '$lib/app/services/contextMenu';
   import { trackMenu } from '$lib/app/services/menus';
-  import { playerStore, toggle, next, prev, seekTo, toggleShuffle, videoMode, playbackBuffering } from '$lib/app/services/player';
+  import { playerStore, toggle, next, prev, seekTo, toggleShuffle, playbackBuffering } from '$lib/app/services/player';
+  import { openPlaylistPicker } from '$lib/app/services/playlistPicker';
   import { shuffleMode } from '$lib/app/services/queue';
   import { trackDisplayArtists, type thumbnailSources } from '$lib/core/models';
   import { formatPlaybackTime as fmt } from '$lib/core/playbackTime';
@@ -10,6 +11,7 @@
   import { queueSidebarVisible } from '$lib/app/services/queueSidebar';
   import { settingsStore } from '$lib/app/services/settings';
   import { lyricsStore } from '$lib/app/services/lyrics';
+  import { pageStore } from '$lib/app/services/navigation';
   import { fly } from '$lib/ui/transitions';
   import { artwork } from '$lib/ui/actions/artwork';
   import ArtistsLine from '$lib/ui/components/ArtistsLine.svelte';
@@ -30,7 +32,7 @@
 
   $: st = $playerStore;
   $: pct = st.durationSeconds > 0 ? (st.positionSeconds / st.durationSeconds) * 100 : 0;
-  $: showQueueButton = !$queueSidebarVisible && ($settingsStore.playerShowQueue || $settingsStore.queueSidebar);
+  $: showQueueButton = !$queueSidebarVisible && $settingsStore.playerShowQueue;
 
   function measureCompactPlayer(node: HTMLElement) {
     const measure = () => { compactPlayerHeight.set(node.offsetHeight); };
@@ -50,6 +52,14 @@
     openContextMenu(event, trackMenu(st.track));
   }
 
+  // Optional "More options": the same track menu as right-clicking the song,
+  // opened under the button.
+  function openMore(event: MouseEvent) {
+    if (!st.track) return;
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    openContextMenu(new MouseEvent('contextmenu', { clientX: rect.left, clientY: rect.top }), trackMenu(st.track));
+  }
+
   function expand() {
     closeSidebarDrawer();
     upNextOpen = false;
@@ -59,27 +69,28 @@
   function compactFly(node: Element) {
     return fly(node, { y: node.getBoundingClientRect().height + COMPACT_PLAYER_INSET + 8, opacity: 1, duration: 280 });
   }
+  $: lyricsHiddenOnPage = $pageStore.view === 'settings' || $pageStore.view === 'about';
 </script>
 
-<!-- Fade behind the floating bar so content trails off at the bottom. Uses
-     the (tinted) surface colour rather than pure black, and stays subtle. -->
-<div
-  class="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-28 bg-gradient-to-t from-[var(--color-surface)] via-[var(--color-surface)]/60 to-transparent"
-></div>
-
+<!-- Flush and full width along the window bottom, like the title bar along
+     the top: square, with a hairline on its top edge (app.css). The inline
+     sidebar and the pinned queue end above it (--cherry-player-height). -->
 <footer
   transition:compactFly
   use:measureCompactPlayer
-  class="compact-player-shell cherry-playerbar pointer-events-auto absolute inset-x-2 z-30 rounded-2xl"
+  data-design={$settingsStore.playerBarRedesign ? 'redesign' : 'current'}
+  class="compact-player-shell cherry-playerbar pointer-events-auto absolute inset-x-0 z-30"
   style:bottom={`${COMPACT_PLAYER_INSET}px`}
 >
-  {#if !$videoMode && $settingsStore.lyricsEnabled && st.track && $lyricsStore.status === 'ready' && $lyricsStore.data && ($lyricsStore.data.synced || untimedPromptVisible)}
+  <!-- With the pinned queue the lyrics live in its Lyrics tab instead. They
+       also stay out of Settings and About, where they would cover the page's
+       own content (the About footer sits right behind the player). -->
+  {#if !$queueSidebarVisible && !lyricsHiddenOnPage && $settingsStore.lyricsEnabled && st.track && $lyricsStore.status === 'ready' && $lyricsStore.data && ($lyricsStore.data.synced || untimedPromptVisible)}
     <div transition:fly={{ y: 8, duration: 180 }} class="absolute bottom-full left-1/2 mb-2 w-max max-w-[min(36rem,calc(100%-1rem))] -translate-x-1/2 overflow-hidden rounded-xl cherry-glass shadow-lg"><LyricsView /></div>
   {/if}
   <div class="compact-player-content">
     <div
       class="compact-player-info relative flex min-w-0 items-center gap-3 rounded-xl px-2"
-      style:background={$settingsStore.tintedBackground ? 'color-mix(in srgb, var(--color-surface) 92%, var(--color-white) 8%)' : undefined}
     >
       <div class="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]" aria-hidden="true">
         <div class="player-accent-gradient absolute inset-0 origin-left opacity-20" style:transform={`scaleX(${pct / 100})`}></div>
@@ -90,10 +101,11 @@
         class="compact-info-seek absolute inset-0 z-10 m-0 h-full w-full cursor-ew-resize opacity-0 disabled:cursor-default"
         title={`Full length ${st.isLive ? 'LIVE' : fmt(st.durationSeconds)}`} aria-label="Seek"
       />
+      <!-- The cover also opens the big player (a shortcut: the labelled
+           button is after the time, where it is easier to spot). -->
       <button
-        class="group relative z-20 h-9 w-9 shrink-0 overflow-hidden rounded-lg bg-white/5"
-        title="Expand player"
-        aria-label="Expand player"
+        class="relative z-20 h-9 w-9 shrink-0 overflow-hidden rounded-lg bg-white/5"
+        tabindex="-1" aria-hidden="true" data-cover-expand
         onclick={expand}
         oncontextmenu={onTrackContext}
       >
@@ -104,11 +116,6 @@
             <i class="ph-duotone ph-music-notes text-2xl"></i>
           </div>
         {/if}
-        <span
-          class="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 transition-opacity group-hover:opacity-100"
-        >
-          <i class="ph ph-caret-up text-2xl text-white"></i>
-        </span>
       </button>
       <div class="pointer-events-none relative z-20 min-w-0 flex-1 text-left" oncontextmenu={onTrackContext} role="presentation">
         {#if st.track}
@@ -122,9 +129,14 @@
           </div>
         {/if}
       </div>
-      <span class="pointer-events-none relative z-20 shrink-0 pr-2 text-[10px] leading-none tabular-nums text-zinc-400">
+      <span class="pointer-events-none relative z-20 shrink-0 text-[10px] leading-none tabular-nums text-zinc-400">
         {#if st.isLive}LIVE{:else}{fmt(st.positionSeconds)} / {fmt(st.durationSeconds)}{/if}
       </span>
+      <button
+        class="relative z-20 -ml-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-lg text-zinc-300 transition-colors hover:bg-white/10 hover:text-white"
+        title="Expand player" aria-label="Expand player" data-expand-player
+        onclick={expand}
+      ><i class="ph ph-caret-up" aria-hidden="true"></i></button>
     </div>
 
     <div class="compact-player-transport">
@@ -159,19 +171,27 @@
         >
           <PlaybackIcon loading={st.status === 'loading' || $playbackBuffering} playing={st.status === 'playing'} />
         </button>
-        <button
-          class="flex h-9 w-9 items-center justify-center rounded-full text-lg text-zinc-200 hover:text-white"
-          onclick={() => next()}
-          title="Next"
-          aria-label="Next"
-        >
-          <i class="ph-fill ph-skip-forward"></i>
-        </button>
+        {#if $settingsStore.playerShowNext}
+          <button
+            class="flex h-9 w-9 items-center justify-center rounded-full text-lg text-zinc-200 hover:text-white"
+            onclick={() => next()}
+            title="Next"
+            aria-label="Next"
+          >
+            <i class="ph-fill ph-skip-forward"></i>
+          </button>
+        {/if}
         {#if $settingsStore.playerShowRepeat}<RepeatButton size="lg" />{/if}
       </div>
     </div>
 
     <div class="compact-player-extras compact-player-buttons flex items-center justify-end">
+      {#if $settingsStore.playerShowAddToPlaylist}
+        <button class="flex h-9 w-9 items-center justify-center rounded-full text-xl text-zinc-400 hover:text-white disabled:cursor-default disabled:opacity-40"
+          disabled={!st.track} title="Add to playlist" aria-label="Add to playlist" onclick={() => st.track && openPlaylistPicker([st.track])}>
+          <i class="ph ph-plus-circle"></i>
+        </button>
+      {/if}
       {#if $settingsStore.playerShowSleepTimer}<SleepTimerButton size="lg" compact />{/if}
       <PlaybackExtras />
       {#if showQueueButton}
@@ -187,7 +207,13 @@
         </button>
       {/if}
 
-      <VolumeControl placement="right" />
+      {#if $settingsStore.playerShowVolume}<VolumeControl placement="right" />{/if}
+      {#if $settingsStore.playerShowMore}
+        <button class="flex h-9 w-9 items-center justify-center rounded-full text-xl text-zinc-400 hover:text-white disabled:cursor-default disabled:opacity-40"
+          disabled={!st.track} title="More options" aria-label="More options" aria-haspopup="menu" onclick={openMore}>
+          <i class="ph ph-dots-three"></i>
+        </button>
+      {/if}
     </div>
     {#if st.error}
       <p class="compact-player-error truncate text-center text-[10px] text-red-400" title={st.error}>{st.error}</p>
@@ -196,6 +222,13 @@
 </footer>
 
 <style>
+  /* Secondary text and idle icons one step brighter than elsewhere (darker in
+     the light theme, whose zinc scale is inverted): the bar sits on the
+     accent-tinted glass and the progress fill, where zinc-400 artist and time
+     text and the zinc-600 album name read too faint. Scoped to the bar, so
+     the repeat, sleep timer and volume buttons inside it follow. */
+  .compact-player-shell :global(.text-zinc-400), .compact-player-shell :global(.text-zinc-500) { color: var(--color-zinc-300); }
+  .compact-player-shell :global(.text-zinc-600) { color: var(--color-zinc-400); }
   .compact-player-shell { container-type: inline-size; --compact-player-button-gap: 4px; }
   .compact-player-buttons { gap: var(--compact-player-button-gap); }
   .compact-player-content {
@@ -207,7 +240,15 @@
     padding: 10px 16px;
   }
   /* A darker inset than the glass bar around it, so the scrubber track stands out. */
-  .compact-player-info { grid-area: info; height: 52px; background: color-mix(in srgb, var(--color-surface) 62%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-white) 6%, transparent); }
+  /* The seek track's unplayed part: the bar's own colour (--chrome-behind),
+     a little lighter, with an inner top shadow so it reads as a groove
+     pressed into the bar. Lightening greys the colour out, so a slight accent
+     tint goes back in, like the bar's; none without gradients (app.css). */
+  .compact-player-info {
+    grid-area: info; height: 52px;
+    background: color-mix(in srgb, var(--color-accent) var(--seek-track-tint, 8%), color-mix(in srgb, var(--chrome-behind, var(--color-surface)) 93%, var(--color-white) 7%));
+    box-shadow: inset 0 1px 3px color-mix(in srgb, var(--color-black) 35%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--color-white) 6%, transparent);
+  }
   .player-accent-gradient { background-image: linear-gradient(180deg, var(--color-accent), var(--color-accent2)); }
   .compact-player-info:has(.compact-info-seek:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: 2px; }
   .compact-info-seek { appearance: none; -webkit-appearance: none; background: transparent; }

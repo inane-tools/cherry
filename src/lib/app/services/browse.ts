@@ -15,6 +15,7 @@ import { notify, openContextMenu } from './contextMenu';
 import { errorMessage } from './platform';
 import { playRadio } from './radio';
 import { openPage } from './navigation';
+import { openMix } from './mixes';
 
 /** Card subtitles look like "Single · Camellia" — pull the artist out of that. */
 const MEDIA_TYPE = /^(single|album|ep|playlist|video|song|compilation|soundtrack|live)$/i;
@@ -130,7 +131,14 @@ export async function selectCarouselEntry(section: HomeSection, entry: CarouselE
     if (tracks.length > 0) await playTracks(tracks, index < 0 ? 0 : index);
     return;
   }
-  if (entry.playback && (!entry.browseId || /^VL?RD/.test(entry.browseId) || entry.browseId.startsWith('RD') || entry.browseId.startsWith('station:'))) { await playRadio(entry.playback); return; }
+  // A mix or station opens its own page (the card's play button starts it):
+  // the same test as its context menu, with the endpoint playback would use.
+  const browseId = entry.browseId ?? '';
+  if (/^(?:VL)?RD/.test(browseId) || browseId.startsWith('station:') || (!entry.browseId && entry.playback)) {
+    const endpoint = entry.playback ?? { playlistId: browseId.replace(/^VL/, '') };
+    openMix(endpoint, entry.title, entry.thumbnails);
+    return;
+  }
   openBrowseCard(entry.browseId ?? entry.key.slice(2), entry.title, entry.thumbnails, entry.subtitle, entry.browseParams, entry.pageType);
 }
 

@@ -69,6 +69,8 @@ export interface AlbumPage {
   thumbnails: Thumbnail[];
   /** Album artist (from the detail header's `author`). */
   artists: ArtistRef[];
+  /** The album artist's small avatar, when the header has one. */
+  artistAvatar?: string;
   year?: string;
   tracks: Track[];
 }
@@ -83,7 +85,7 @@ export async function getAlbumPage(
   browseId: string,
   session?: AuthSession | null,
 ): Promise<AlbumPage> {
-  return cached(`album:${getActiveChannel()}:plays-v2:${browseId}`, TTL.playlist, async () => {
+  return cached(`album:${getActiveChannel()}:plays-v3:${browseId}`, TTL.playlist, async () => {
     const client = await getInnertube(session, { retrievePlayer: false });
     // Raw browse for a robust header/cover, typed album for artist + year.
     const response: AnyNode = await client.actions.execute('/browse', {
@@ -158,6 +160,7 @@ export async function getAlbumPage(
       description: header?.description,
       thumbnails: art,
       artists: artist ? [artist] : [],
+      ...(header?.authorAvatar ? { artistAvatar: header.authorAvatar } : {}),
       year: albumYear,
       tracks: filled,
     };

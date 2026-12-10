@@ -4,6 +4,150 @@ All notable changes to Cherry are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+## [2.4.0] — 2026-12-10
+
+Wakkanai.
+
+### Added
+
+- Sign-in onboarding. The welcome screen walks you through it: accept the
+  disclaimer, sign in to YouTube in the login window, pick your brand
+  account if you have more than one, and Cherry opens. The welcome screen
+  has the release's city background, the inane flower and the full version
+  line. Settings still opens with Ctrl + , for pasting a session token.
+- A Library page, opened from the sidebar below New: your playlists and
+  folders in a grid, in your sidebar order or A to Z. A folder opens in a
+  popup with its playlists, and the header creates playlists and folders.
+- About Cherry is its own page, opened from the account menu or the link at
+  the end of Settings. A big Cherry icon with the name, version and
+  Releases sits over a photo of the release's codename city (2.4: Wakkanai)
+  drawn as dots in the accent colour. Below it are the disclaimer,
+  Contributors & Open Source, and an inane.tools card.
+- Synced lyrics in video mode, as captions over the video: the current line
+  fills with colour as it is sung, with the next one below it. A lyrics
+  button in the player's control row turns them on or off. Only lyrics timed
+  to the video itself are used (an LRCLIB match within 2 seconds of the
+  video's length), so a video with an intro shows "No lyrics timed to this
+  video" instead of drifting lyrics.
+- Video mode has a Lyrics tab that opens over the video, like the Queue, for
+  timed and untimed lyrics.
+- The queue sidebar and the queue popup have a Song tab: the playing song's
+  cover, title and artists, buttons for the artist and the album, and a
+  Credits card with each person's roles.
+- With the queue sidebar showing, lyrics are in its Lyrics tab, with the big
+  player's line highlight and scrolling.
+- Drag the queue sidebar's edge to resize it (260–480px); the width is
+  remembered. A button beside your profile picture shows and hides the
+  sidebar, which shows by default when the window has room.
+- Settings → Appearance: put the sidebar on the left or right of the window.
+- Next and Volume can be hidden from the player bar, and two optional buttons
+  can be added: Add to playlist and More options.
+- The account menu has a Switch account submenu when your Google account has
+  brand accounts.
+- Keyboard shortcuts open as a pop-up from the account menu.
+- New interface font: Onest replaces Gabarito. Cyrillic now uses the app's
+  own typeface, and Japanese (M PLUS 2), Korean (Pretendard) and Chinese
+  (Noto Sans SC) use bundled fonts instead of system fallbacks. Each
+  language's fonts load only when needed.
+- Developer log: with "Enable developer tools" on (Settings → Experimental),
+  the account menu has a Developer submenu with Open DevTools and Developer
+  log. The log keeps playback and stream errors in memory (up to 200), and a
+  red pill in the top bar shows new entries. Nothing is recorded while
+  developer tools are off.
+- Experimental → DevTools: "Spoof an update" plays a fake update through the
+  real update screens, and "Sign-in flow → Preview" shows the welcome screen
+  and its onboarding while you stay signed in. Neither changes anything.
+- Settings → Experimental: a switch for a redesigned player bar (off by
+  default).
+
+### Changed
+
+- A new big player. It fills the window under a see-through top bar with
+  Back, the Art or Video / Queue / Lyrics switch and the video button. The
+  controls are one compact row like the player bar, with the title bar
+  doubling as the seek bar: click or drag anywhere on it to scrub, labels
+  included (the artist names there are not links). In video mode the controls and the top bar hide
+  like YouTube's after 1.5 seconds without moving the mouse ("Controls in
+  video mode": Auto hide or Always Show). On narrow windows the tabs move to
+  a row under the top bar.
+- The big player remembers its tab, also after a restart. On wide windows
+  the Lyrics view shows the album art beside the lyrics. Timed lyrics start
+  at the centre of the view, and the lyrics messages (loading, unavailable,
+  failed) sit in its middle.
+- Music videos play only in the big player. Collapsing it carries on with
+  the song's audio from the same point, and opening it goes back to the
+  video. The choice is remembered.
+- The player bar is a flush, full-width bar along the bottom of the window.
+  Its expand button is a visible arrow right after the time. Text is a step
+  brighter, and the seek track takes the bar's colour.
+- The sidebar, queue sidebar and top bar sit flush against the window edges,
+  square, with thin lines between them. Each runs to the top of the window
+  when no window buttons share its side.
+- The top bar holds Search, Home and Explore, then the back button and the
+  page title, with the account button at the right. On playlist, album and
+  mix pages it also shows their play, shuffle and options buttons, except
+  in a narrow window, where they stay in the page header only.
+- The top bar, sidebar, player bar, queue, menus, popovers, dialogs and
+  toasts use solid colours from the window's accent wash instead of frosted
+  glass, and theme colour changes move together across the window.
+- Playlist, album and mix pages have a lighter header: a small accent label
+  for the kind, the title, one line with the author, year, song count and
+  length, and an accent Play button. They no longer wash the window in the
+  cover art. Artist and profile pages use the same header, with their banner
+  as a rounded card above it. Song lists have tidier spacing.
+- The queue is plainer and more compact: an underlined "Queue" title, bold
+  "Now playing" and "Next from: …" headings, and rows without drag handles.
+- Clicking a mix or station card opens its page instead of starting it; the
+  card's play button starts it.
+- Settings is one page in the main area (before signing in it opens over the
+  welcome screen). The section chips are gone, and every section has a
+  subtitle. Integrations sits under Account. Updates shows the release with
+  the Cherry logo and codename, and the About Cherry link shows the version,
+  codename and build date.
+- Settings controls share one flat style: opaque rounded buttons, with pill
+  switches for choices. Appearance has Theme, Colour intensity (Neutral,
+  Subtle or Rich) and Accent colour as small switches with colour swatches,
+  and Player has pill switches for Video fit and video controls.
+- Settings → Player has no Lyrics group. Lyrics always come from LRCLIB
+  first, then YouTube Music.
+- The developer options are always listed in Settings → Experimental;
+  tapping the logo in About no longer unlocks them.
+- Light mode: Settings and About cards are white with a hairline edge, and
+  grey text is easier to read.
+- The account menu is in three groups, and an available update sits on a
+  yellow highlight above About. The update ring around your profile picture
+  is a thin ring with an arrow badge. The menu resizes smoothly into
+  submenus and stays open when the page scrolls.
+- The inane.tools logo is now the flower mark the website uses.
+
+### Removed
+
+- The experimental "Music video in the background" option. Videos play only
+  in the big player.
+
+### Fixed
+
+- Many songs failed with "no supported source" or "The stream format is
+  unavailable", and HD video stopped or fell back to 360p. YouTube now
+  serves only part of some stream files, and Cherry's media relay gave up on
+  YouTube's redirects. Cherry now follows those redirects (to YouTube's own
+  servers only) and checks a stream the way the player will read it before
+  playing it, moving on to another file or player client when one is cut
+  short or refused.
+- Songs that failed to start now retry with a different YouTube player
+  client instead of the same one.
+- Songs start sooner: no wasted watch-page request, a player client that
+  doesn't answer is dropped after 7 seconds, and the first song after launch
+  no longer waits for the player script.
+- Less CPU and GPU use while playing, especially with lyrics over video and
+  in the big player.
+- The top bar no longer flashes the previous song's colour as the big player
+  opens and closes.
+- The floating lyrics above the player stay hidden on the Settings and About
+  pages.
+
 ## [2.3.1] — 2026-11-11
 
 Nayoro.

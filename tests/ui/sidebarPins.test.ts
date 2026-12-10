@@ -4,7 +4,7 @@ import Sidebar from '../../src/lib/ui/chrome/Sidebar.svelte';
 import { settingsStore } from '../../src/lib/app/services/settings';
 import { pinnedStore } from '../../src/lib/app/services/pins';
 import { openSidebarPin } from '../../src/lib/app/services/pinActions';
-import { settingsOpen } from '../../src/lib/app/services/overlays';
+import { searchOpen, settingsOpen } from '../../src/lib/app/services/overlays';
 import { DEFAULT_SETTINGS } from '../../src/lib/infra/storage/settingsRepo';
 import type { SidebarPin } from '../../src/lib/core/models';
 
@@ -29,7 +29,7 @@ vi.mock('$lib/app/services/folders', async () => {
   return { collapsedFolders: writable(new Set()), foldersStore: writable([]), sidebarOrderStore: writable([]), movePlaylist: vi.fn(), movePlaylistToFolder: vi.fn(), reorderFolder: vi.fn(), toggleFolder: vi.fn() };
 });
 
-it.each([[false, false], [true, false], [true, true]])('shows mixed pins and icon navigation (compact: %s, drawer: %s)', async (compact, forceFull) => {
+it.each([[false, false], [true, false], [true, true]])('shows mixed pins (compact: %s, drawer: %s)', async (compact, forceFull) => {
   const pins: SidebarPin[] = [
     { kind: 'album', browseId: 'MPRalbum', title: 'Album', album: { browseId: 'MPRalbum', title: 'Album', artists: [], thumbnails: [] } },
     { kind: 'artist', browseId: 'UCartist', title: 'Artist', artist: { browseId: 'UCartist', name: 'Artist' } },
@@ -40,20 +40,16 @@ it.each([[false, false], [true, false], [true, true]])('shows mixed pins and ico
   const component = mount(Sidebar, { target, props: { forceFull } });
   try {
     await tick();
-    const nav = target.querySelector('nav[aria-label="Main navigation"]')!;
-    expect(nav.textContent?.trim()).toBe('');
-    expect(nav.classList.contains('flex-col')).toBe(compact && !forceFull);
-    expect(nav.classList.contains('flex-row')).toBe(!compact || forceFull);
-    // The account sits at the bottom in every layout: a tile in the compact
-    // rail, a row with details (and its caret) in the full layout and drawer.
-    const account = target.querySelector('[aria-label="Account"]')!;
-    expect(account.querySelector('button[aria-label="Main menu"]')).not.toBeNull();
-    expect(!!account.querySelector('.ph-caret-up')).toBe(!compact || forceFull);
+    // Inline it is flush and square; the drawer keeps its rounded, spaced cards.
+    const rail = target.querySelector<HTMLElement>('aside')!;
+    expect(rail.classList.contains('cherry-sidebar-rail-full')).toBe(!forceFull);
+    expect(rail.classList.contains('px-2')).toBe(forceFull);
+    // Compact: 56px wide, so the 40px tiles have the same 8px on every side.
+    expect(rail.classList.contains('w-14')).toBe(compact && !forceFull);
+    expect(target.querySelector('[aria-label="Playlists and folders"]')!.parentElement!.classList.contains('rounded-2xl')).toBe(forceFull);
     const create = target.querySelector('[aria-label="New playlist or folder"]')!;
     expect(!!create.closest('[aria-label="Playlists and folders"]')).toBe(true);
-    expect(nav.contains(create)).toBe(false);
     expect(target.querySelectorAll('[aria-label="New playlist or folder"]')).toHaveLength(1);
-    expect(Array.from(target.querySelectorAll('button[aria-label="Search"], button[aria-label="Home"], button[aria-label="Explore"]')).map(button => button.getAttribute('aria-label'))).toEqual(['Search', 'Home', 'Explore']);
     expect(Array.from(target.querySelectorAll<HTMLElement>('[data-top-id]')).map(row => row.dataset.topId)).toEqual(pins.map(pin => pin.browseId));
     expect(target.textContent).not.toContain('No playlists loaded');
     for (const pin of pins) {
@@ -96,25 +92,83 @@ it('updates fades for overflow, scrolling, resizing and content changes, with Ne
   } finally { await unmount(component); target.remove(); globalThis.ResizeObserver = originalObserver; }
 });
 
-it('keeps a navigation row at minimum width and disables resizing while Settings is open', async () => {
+it('disables resizing while Search is open (Settings is a page, so it can resize)', async () => {
   settingsStore.set({ ...DEFAULT_SETTINGS, compactSidebar: false, sidebarWidth: 176 });
   settingsOpen.set(false); pinnedStore.set([]);
   const target = document.createElement('div'); document.body.append(target);
   const component = mount(Sidebar, { target });
   try {
     await tick();
-    const nav = target.querySelector('nav')!;
-    expect(nav.classList.contains('flex-row')).toBe(true);
-    expect(nav.querySelectorAll('button')).toHaveLength(3);
     const handle = target.querySelector<HTMLElement>('[aria-label="Resize sidebar"]')!;
     handle.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 176 }));
     settingsOpen.set(true); await tick();
+    expect(target.querySelector('[aria-label="Resize sidebar"]')).not.toBeNull();
+    settingsOpen.set(false); searchOpen.set(true); await tick();
     expect(target.querySelector('[aria-label="Resize sidebar"]')).toBeNull();
     window.dispatchEvent(new MouseEvent('mousemove', { clientX: 320 })); await tick();
     expect(target.querySelector('aside')!.style.width).toBe('176px');
-    settingsOpen.set(false); await tick();
+    searchOpen.set(false); await tick();
     expect(target.querySelector('[aria-label="Resize sidebar"]')).not.toBeNull();
-    settingsStore.update(s => ({ ...s, sidebarWidth: 240 })); await tick();
-    expect(nav.classList.contains('flex-row')).toBe(true);
-  } finally { await unmount(component); target.remove(); settingsOpen.set(false); }
+  } finally { await unmount(component); target.remove(); settingsOpen.set(false); searchOpen.set(false); }
+});
+
+it('leaves Search, Home, Explore and the account to the title bar', async () => {
+  settingsStore.set({ ...DEFAULT_SETTINGS }); pinnedStore.set([]);
+  const target = document.createElement('div'); document.body.append(target);
+  const component = mount(Sidebar, { target });
+  try {
+    await tick();
+    expect(target.querySelector('nav[aria-label="Main navigation"]')).toBeNull();
+    expect(target.querySelector('button[aria-label="Main menu"]')).toBeNull();
+    expect(target.querySelector('[aria-label="New playlist or folder"]')).not.toBeNull();
+  } finally { await unmount(component); target.remove(); }
+});
+
+it('resizes from its left edge when on the right side', async () => {
+  settingsStore.set({ ...DEFAULT_SETTINGS, compactSidebar: false, sidebarWidth: 240, sidebarSide: 'right' });
+  settingsOpen.set(false); pinnedStore.set([]);
+  const target = document.createElement('div'); document.body.append(target);
+  const component = mount(Sidebar, { target });
+  try {
+    await tick();
+    const handle = target.querySelector<HTMLElement>('[aria-label="Resize sidebar"]')!;
+    expect(handle.classList.contains('-left-1')).toBe(true);
+    handle.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 800 }));
+    // Dragging left (away from the right edge) widens it.
+    window.dispatchEvent(new MouseEvent('mousemove', { clientX: 760 })); await tick();
+    expect(target.querySelector('aside')!.style.width).toBe('280px');
+    window.dispatchEvent(new MouseEvent('mouseup'));
+  } finally { await unmount(component); target.remove(); }
+});
+
+it('anchors tooltips by their right edge on a right-side sidebar, so they keep their width', async () => {
+  settingsStore.set({ ...DEFAULT_SETTINGS, compactSidebar: true, sidebarSide: 'right' });
+  settingsOpen.set(false); pinnedStore.set([]);
+  const target = document.createElement('div'); document.body.append(target);
+  const component = mount(Sidebar, { target });
+  try {
+    await tick();
+    const home = target.querySelector<HTMLButtonElement>('button[aria-label="New playlist or folder"]')!;
+    vi.spyOn(home, 'getBoundingClientRect').mockReturnValue({ left: 940, right: 980, top: 100, height: 40 } as DOMRect);
+    Object.defineProperty(document.documentElement, 'clientWidth', { value: 1000, configurable: true });
+    home.dispatchEvent(new MouseEvent('mouseenter')); await tick();
+    const tip = [...document.querySelectorAll<HTMLElement>('div')].find(node => node.style.top === '120px' && node.textContent?.includes('New playlist or folder'))!;
+    expect(tip.style.right).toBe('68px');
+    expect(tip.style.left).toBe('');
+  } finally { await unmount(component); target.remove(); delete (document.documentElement as { clientWidth?: number }).clientWidth; }
+});
+
+it.each([false, true])('has a Library button right below New (compact: %s)', async (compact) => {
+  const { go } = await import('../../src/lib/app/services/navigation');
+  settingsStore.set({ ...DEFAULT_SETTINGS, compactSidebar: compact }); pinnedStore.set([]);
+  const target = document.createElement('div'); document.body.append(target);
+  const component = mount(Sidebar, { target });
+  try {
+    await tick();
+    const newButton = target.querySelector<HTMLButtonElement>('[aria-label="New playlist or folder"]')!;
+    const library = target.querySelector<HTMLButtonElement>('[data-sidebar-library]')!;
+    expect(newButton.nextElementSibling).toBe(library);
+    library.click();
+    expect(go).toHaveBeenLastCalledWith('library');
+  } finally { await unmount(component); target.remove(); }
 });

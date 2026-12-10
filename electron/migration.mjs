@@ -8,7 +8,7 @@ const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const text = value => typeof value === 'string' && value.length <= 4096 && !/[\u0000-\u001f]/.test(value);
 const id = value => text(value) && value.length > 0 && value.length <= 256;
-const booleans = new Set(`muted shuffle discordEnabled compactSidebar queueSidebar windowControls gradientsEnabled tintedBackground lyricsEnabled lyricsLookupEnabled playerShowLyrics videoPreferred videoLetterboxing playerShowPrev playerShowShuffle playerShowRepeat playerShowSleepTimer playerShowQueue lastfmEnabled lastfmNowPlaying`.split(' '));
+const booleans = new Set(`muted shuffle discordEnabled compactSidebar windowControls gradientsEnabled tintedBackground lyricsEnabled playerShowLyrics videoPreferred videoLetterboxing playerShowPrev playerShowShuffle playerShowRepeat playerShowSleepTimer playerShowQueue lastfmEnabled lastfmNowPlaying`.split(' '));
 const strings = new Set(`discordAppId channelPageId defaultPlaylistBrowseId defaultPlaylistTitle lastfmApiKey lastfmUsername`.split(' '));
 const enums = { repeat: ['off', 'all', 'one'], discordStatusDisplay: ['details', 'state', 'name'], theme: ['system', 'light', 'dark'], accentSource: ['song', 'custom'] };
 const ranges = { volume: [0, 1], uiZoom: [0.5, 2], sidebarWidth: [160, 600], lastfmScrobblePercent: [1, 100], lastfmMinDurationSeconds: [0, 3600] };

@@ -46,31 +46,39 @@
   }
 </script>
 
+<!-- Columns line up with the list header on playlist and album pages: index
+     (w-6), cover (w-10), title, popularity (w-16), duration (w-12). -->
 <div
-  class="group flex w-full cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5 text-left hover:bg-white/5 {isCurrent
-    ? 'bg-[var(--color-accent)]/10'
-    : ''}"
+  class="group flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-1.5 text-left transition-colors {isCurrent
+    ? 'bg-[var(--color-accent)]/10 hover:bg-[var(--color-accent)]/15'
+    : 'hover:bg-[var(--chrome-control-background)]'}"
   role="button"
   tabindex={0}
   onkeydown={onRowKey}
   onclick={() => onPlay(track, index)}
   oncontextmenu={onContext}
 >
-  <span class="w-6 text-center text-xs text-zinc-600 group-hover:hidden">{index + 1}</span>
+  {#if playing}
+    <span class="flex w-6 items-center justify-center text-[var(--color-accent2)] group-hover:hidden" data-now-playing>
+      <i class="ph-fill ph-speaker-high text-[15px] leading-none" aria-hidden="true"></i><span class="sr-only">Playing</span>
+    </span>
+  {:else}
+    <span class="w-6 text-center text-[12px] tabular-nums {isCurrent ? 'text-[var(--color-accent2)]' : 'text-zinc-500'} group-hover:hidden">{index + 1}</span>
+  {/if}
   <span class="hidden w-6 items-center justify-center group-hover:flex">
     <i class={playing ? 'ph-fill ph-pause text-[var(--color-accent2)]' : 'ph-fill ph-play text-zinc-200'}></i>
   </span>
   {#if coverSources.length}
-    <img use:artwork={{ urls: coverSources }} alt="" class="h-10 w-10 rounded-md object-cover" loading="lazy" decoding="async" />
+    <img use:artwork={{ urls: coverSources }} alt="" class="h-10 w-10 shrink-0 rounded-lg object-cover" loading="lazy" decoding="async" />
   {:else}
-    <div class="flex h-10 w-10 items-center justify-center rounded-md bg-[var(--color-art)] text-zinc-600">
+    <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[var(--color-art)] text-zinc-600">
       <i class="ph-duotone ph-music-notes text-lg"></i>
     </div>
   {/if}
   <span class="min-w-0 flex-1">
-    <span class="block truncate text-sm {isCurrent ? 'text-[var(--color-accent2)]' : ''}">{track.title}</span>
-    <ArtistsLine artists={track.artists} textClass="block truncate text-xs text-zinc-500" />
+    <span class="block truncate text-[13px] font-medium {isCurrent ? 'text-[var(--color-accent2)]' : 'text-zinc-100'}">{track.title}</span>
+    <ArtistsLine artists={track.artists} textClass="mt-0.5 block truncate text-[12px] text-zinc-500" />
   </span>
   {#if showPopularity}<TrackPopularity count={track.playCount} countText={track.playCountText} maximum={maxPlayCount} minimum={minPlayCount} />{/if}
-  <span class="text-xs text-zinc-600 {showPopularity ? 'w-14 shrink-0 text-right' : ''}">{fmt(track.durationSeconds)}</span>
+  <span class="w-12 shrink-0 text-right text-[12px] tabular-nums text-zinc-500">{fmt(track.durationSeconds)}</span>
 </div>

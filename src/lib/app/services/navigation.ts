@@ -1,8 +1,8 @@
-import { get, writable } from 'svelte/store';
+import { derived, get, writable } from 'svelte/store';
 import type { Album, AppView, ArtistRef, Playlist } from '$lib/core/models';
 import { searchQuery, searchRequest } from './searchSession';
 export { searchQuery, searchRequest, searchResultsStore } from './searchSession';
-import { openSearch, openSettings } from './overlays';
+import { openSearch } from './overlays';
 import { playerExpanded } from './layout';
 import { pageVisitStore } from './pageVisit';
 
@@ -14,8 +14,10 @@ import { pageVisitStore } from './pageVisit';
 export type Page =
   | { view: 'home' }
   | { view: 'explore' }
+  | { view: 'library' }
   | { view: 'search' }
   | { view: 'settings' }
+  | { view: 'about' }
   | { view: 'playlist'; entity: Playlist }
   | { view: 'artist'; entity: ArtistRef }
   | { view: 'album'; entity: Album }
@@ -23,7 +25,6 @@ export type Page =
 
 export const pageStore = writable<Page>({ view: 'home' });
 export const canGoBack = writable(false);
-export const canGoForward = writable(false);
 
 const MAX_HISTORY = 64;
 type HistoryEntry = { page: Page; visit: object };
@@ -32,7 +33,6 @@ let future: HistoryEntry[] = [];
 
 function syncHistoryFlags(): void {
   canGoBack.set(history.length > 0);
-  canGoForward.set(future.length > 0);
 }
 
 /** Stable identity for a page, used to avoid pushing duplicates. */
@@ -75,12 +75,26 @@ export function openPage(page: Page): void {
   syncHistoryFlags();
 }
 
-/** Simple view navigation (home / overlay search / settings). */
-export function go(view: Extract<AppView, 'home' | 'explore' | 'search' | 'settings'>): void {
-  // Settings and Search are floating overlays, not pages.
-  if (view === 'settings') return openSettings();
+/** Simple view navigation (home / explore / library / settings / about pages, overlay search). */
+export function go(view: Extract<AppView, 'home' | 'explore' | 'library' | 'search' | 'settings' | 'about'>): void {
+  // Search is a floating overlay, not a page.
   if (view === 'search') return openSearch();
   openPage({ view });
+}
+
+// Settings is an ordinary page in the content area (Back returns from it).
+// overlays.ts re-exports these, so callers that treated it as an overlay
+// (shortcuts, tray, the sign-in gate) keep working; the gate shows the same
+// page in a floating panel because the content area sits behind it.
+export const settingsOpen = derived(pageStore, page => page.view === 'settings');
+export function openSettings(): void {
+  openPage({ view: 'settings' });
+}
+/** Leave Settings for the page it was opened from (Home without one). */
+export function closeSettings(): void {
+  if (get(pageStore).view !== 'settings') return;
+  if (history.length) back();
+  else openPage({ view: 'home' });
 }
 
 /** Go back one page (no-op at the start of the history). */

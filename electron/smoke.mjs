@@ -56,8 +56,8 @@ export async function runSmokeTest({ window, assets, data, loginSession, primeLo
   const result = await window.webContents.executeJavaScript(`(async () => {
     const bridge = window.cherryDesktop;
     if (!bridge || typeof require !== 'undefined' || typeof process !== 'undefined') throw Error('Renderer isolation failed');
-    for (let i = 0; i < 100 && !document.body.textContent.includes('Welcome to Cherry'); i++) await new Promise(r => setTimeout(r, 100));
-    if (!document.body.textContent.includes('Welcome to Cherry')) throw Error('App did not mount');
+    for (let i = 0; i < 100 && !document.querySelector('[data-auth-gate]'); i++) await new Promise(r => setTimeout(r, 100));
+    if (!document.querySelector('[data-auth-gate]')) throw Error('App did not mount');
     const actionProbe = [];
     const stopActionProbe = bridge.subscribe('tray://action', payload => actionProbe.push(payload));
     await bridge.invoke('smoke:dispatch', { action: 'probe' });
@@ -148,8 +148,10 @@ export async function runSmokeTest({ window, assets, data, loginSession, primeLo
     const checkbox = document.querySelector('.cherry-gate input[type="checkbox"]');
     if (!checkbox) throw Error('Welcome acceptance control missing');
     checkbox.click(); await new Promise(resolve => setTimeout(resolve, 0));
-    const settingsButton = [...document.querySelectorAll('.cherry-gate button')].find(button => button.textContent.trim() === 'Settings');
-    settingsButton?.click(); await new Promise(resolve => setTimeout(resolve, 50));
+    // The welcome card has no Settings button; Settings opens over the gate
+    // with its shortcut (Ctrl/Cmd + ,), as it does for a user.
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: ',', ctrlKey: platform !== 'macos', metaKey: platform === 'macos', bubbles: true }));
+    await new Promise(resolve => setTimeout(resolve, 50));
     if (platform === 'linux' || platform === 'macos') {
       // Reproduce the right queue rail without requiring a live signed-in account.
       const rail = document.createElement('aside');

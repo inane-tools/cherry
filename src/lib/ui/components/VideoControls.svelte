@@ -4,6 +4,9 @@
   import { settingsStore, updateSettings } from '$lib/app/services/settings';
   import Dropdown from './Dropdown.svelte';
 
+  // In the title bar over the big player: 32px controls like the bar's other
+  // buttons (the video button white when on, as the queue toggle is).
+
   $: quality = $settingsStore.videoQuality;
   $: fallbackHeight = pickVideoRepresentation($videoQualities.map(height => ({ id: String(height), height, bandwidth: 0 })), quality)?.height;
   $: fallbackLabel = $videoResolution || fallbackHeight ? `${$videoResolution ?? fallbackHeight}p*` : 'Loading…';
@@ -21,12 +24,12 @@
 
   <div class="flex shrink-0 items-center gap-2">
     {#if $videoMode}
-      <Dropdown value={quality} {options} variant="player" ariaLabel="Video quality"
+      <Dropdown value={quality} {options} variant="player" compact ariaLabel="Video quality"
         onchange={(videoQuality) => void updateSettings({ videoQuality })} />
     {:else if $videoPreferred && $playerStore.status !== 'loading'}
-      <span class="flex h-9 items-center rounded-full bg-[var(--player-header-background)] px-3 text-xs text-zinc-400 backdrop-blur">No video</span>
+      <span class="flex h-8 items-center rounded-full bg-[var(--player-header-background)] px-3 text-xs text-zinc-400">No video</span>
     {/if}
-    <button class="cherry-nav-button flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xl backdrop-blur transition-colors disabled:cursor-default disabled:opacity-40 {$videoPreferred ? 'text-[var(--color-accent)]' : 'text-white'}"
+    <button class="cherry-nav-button flex h-8 w-8 text-base leading-none shrink-0 items-center justify-center rounded-full transition-colors disabled:cursor-default disabled:opacity-40 {$videoPreferred ? 'text-white' : 'text-zinc-300'}"
       disabled={!$playerStore.track} {title} aria-label={title}
       aria-pressed={$videoPreferred} onclick={() => setVideoMode(!$videoPreferred)}>
       <i class="{$videoPreferred ? 'ph-fill' : 'ph'} ph-video" aria-hidden="true"></i>

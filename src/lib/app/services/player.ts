@@ -22,6 +22,8 @@ import { attachAdaptiveVideo } from './adaptiveVideo';
 import { videoQualities } from './videoQuality';
 import { playbackBuffering, playerStore, stopAfterTrack, videoMode, videoPreferred, videoReady, videoResolution } from './playerState';
 import { handOffMedia, markMediaStarted, releaseOutgoingMedia } from './mediaHandoff';
+import { playerExpanded } from './layout';
+import { currentTrackLabel, logDev } from './devLog';
 import {
   cancelPauseClear,
   initWindowTitle,
@@ -78,15 +80,42 @@ export function videoSurface(node: HTMLElement) {
     },
   };
 }
+// Video plays only in the big player. `videoPreferred` is the user's choice
+// (saved, so it survives restarts); with the player collapsed the same queue
+// entry plays as audio, and expanding switches back to its video.
+function wantsVideo(): boolean {
+  return get(videoPreferred) && get(playerExpanded);
+}
+/** Whether the latest load looked for a video, so expanding or collapsing
+ *  reloads only when the media would change. */
+let loadedForVideo = false;
+/** The queue entry found to have no music video: expanding and collapsing
+ *  play the same audio for it, so neither reloads. */
+let noVideoFor: string | null = null;
+
 export async function setVideoMode(enabled: boolean, autoplay?: boolean): Promise<void> {
   if (get(videoPreferred) === enabled) return;
   videoPreferred.set(enabled);
   void updateSettings({ videoPreferred: enabled });
   const state = get(playerStore);
-  if (!state.track) return;
+  // Collapsed, only the choice changes; the player applies it when expanded.
+  if (!state.track || !get(playerExpanded)) return;
   pendingResume = { queueId: get(currentItem)?.queueId ?? '', videoId: get(currentItem)?.track.videoId ?? state.track.videoId, seconds: state.positionSeconds };
   await loadCurrent(autoplay ?? (state.status === 'playing' || state.status === 'loading'));
 }
+
+/** Expanding or collapsing the big player with video on swaps the current
+ *  entry between its video and its audio, from the same position. */
+async function followPlayerView(): Promise<void> {
+  const state = get(playerStore);
+  const item = get(currentItem);
+  if (!state.track || !item || !get(videoPreferred)) return;
+  const hasVideo = noVideoFor !== item.queueId;
+  if ((get(playerExpanded) && hasVideo) === (loadedForVideo && hasVideo)) return;
+  pendingResume = { queueId: item.queueId, videoId: item.track.videoId, seconds: state.positionSeconds };
+  await loadCurrent(state.status === 'playing' || state.status === 'loading');
+}
+playerExpanded.subscribe(() => { void followPlayerView(); });
 
 function replaceMedia(video: boolean, fresh = false): HTMLMediaElement {
   if (!fresh && get(videoMode) === video && audio) {
@@ -193,14 +222,46 @@ function ensureAudio(): HTMLMediaElement {
     });
     listen('ended', () => { clearBuffering(); if (get(playerStore).status !== 'loading') void onEnded(); });
     listen('error', () => {
-      if (!media.getAttribute('src') || recoveryGeneration === loadGeneration) return;
+      const src = media.getAttribute('src');
+      // Before the early returns: failures during a load or a recovery are the
+      // ones the player status hides.
+      if (src && media.error?.code !== 1 && get(settingsStore).devToolsEnabled) void describeFailedSource(src, currentTrackLabel());
+      if (!src || recoveryGeneration === loadGeneration) return;
       const state = get(playerStore);
       if (state.status === 'loading' || media.error?.code === 1) return;
       const reason = ({ 2: 'Network stream failed.', 3: 'The media could not be decoded.', 4: 'The stream format is unavailable.' } as Record<number, string>)[media.error?.code ?? 0] ?? 'Playback failed for this track.';
+      // Recovery may hide the failure from the player status, so record it here.
+      logDev('media', `Media element error ${media.error?.code ?? '?'}: ${media.error?.message || reason}`, currentTrackLabel());
       recoverMedia(media, reason);
     });
   }
   return audio;
+}
+
+/**
+ * Developer log only: what the CDN answers for a source that failed, sent as
+ * the media element's own first request (`bytes=0-`, headers only). An HTTP
+ * 4xx means the URL was refused; a 206 means the bytes arrived and the browser
+ * could not read them. Logs the itag and client from the URL, never the URL
+ * itself, which carries signatures.
+ */
+async function describeFailedSource(src: string, track: string | undefined): Promise<void> {
+  if (src.startsWith('blob:')) return; // An MSE source (DASH/HLS) has no single file to ask for.
+  let source: URL;
+  try {
+    const url = new URL(src);
+    source = new URL(url.searchParams.get('url') ?? src);
+  } catch { return; }
+  const format = `itag ${source.searchParams.get('itag') ?? '?'}, client ${source.searchParams.get('c') ?? '?'}`;
+  try {
+    const response = await fetch(src, { headers: { Range: 'bytes=0-' } });
+    void response.body?.cancel().catch(() => {});
+    const headers = response.headers;
+    const size = headers.get('content-range') ?? headers.get('content-length') ?? 'no length';
+    logDev('media', `Source check (${format}): HTTP ${response.status}, ${headers.get('content-type') ?? 'no type'}, ${size}`, track);
+  } catch (e) {
+    logDev('media', `Source check (${format}): request failed (${e instanceof Error ? e.message : String(e)})`, track);
+  }
 }
 
 /** One fresh URL per queue entry, preserving position instead of skipping songs. */
@@ -209,7 +270,7 @@ function recoverMedia(media: HTMLMediaElement, reason: string) {
   if (recoveryGeneration === loadGeneration) return;
   const state = get(playerStore);
   const current = get(currentItem);
-  const key = current ? current.queueId + ':' + get(videoPreferred) : '';
+  const key = current ? current.queueId + ':' + wantsVideo() : '';
   if (current && key && key !== recoveredMediaKey && get(authStore)) {
     recoveredMediaKey = key;
     pendingResume = { queueId: current.queueId, videoId: current.track.videoId, seconds: media.currentTime || state.positionSeconds };
@@ -299,8 +360,12 @@ export function warmup(): void {
   watchQueue();
   initWindowTitle();
   if (!sessionUnsub) {
-    sessionUnsub = authStore.subscribe(() => {
-      getInnertube(get(authStore)).catch(() => undefined);
+    sessionUnsub = authStore.subscribe((session) => {
+      getInnertube(session).catch(() => undefined);
+      // Streams need a separate client that has loaded and parsed the player
+      // script for deciphering. Building it here, rather than on the first
+      // play, keeps that cost out of the wait before the first song starts.
+      if (session) getInnertube(session, { retrievePlayer: true }).catch(() => undefined);
     });
   }
   if (!queueUnsub) {
@@ -501,9 +566,9 @@ export async function restorePlayback(): Promise<void> {
   await pushOsState();
   if (get(settingsStore).videoPreferred && get(currentItem) === item) {
     videoPreferred.set(true);
-    // Use the real media element so buffered video is reused on expansion.
+    // Video only plays in the big player, which expanding loads (followPlayerView).
     // No play() call: startup must stay paused and presence must stay clear.
-    void loadCurrent(false);
+    if (get(playerExpanded)) void loadCurrent(false);
   }
 }
 
@@ -636,9 +701,9 @@ async function prefetchNext(): Promise<void> {
   if (!next || !session) return;
   prefetching = true;
   try {
-    if (get(videoPreferred)) {
+    if (wantsVideo()) {
       const counterpart = next.track.isMusicVideo ? next.track : await getMusicVideo(next.track.videoId, session);
-      if (get(authStore)?.cookie !== session.cookie || !get(videoPreferred)) return;
+      if (get(authStore)?.cookie !== session.cookie || !wantsVideo()) return;
       if (counterpart) await prefetchAudioStream(counterpart.videoId, session, { video: true });
       else await prefetchAudioStream(next.track.videoId, session);
     } else await prefetchAudioStream(next.track.videoId, session);
@@ -712,7 +777,8 @@ async function loadCurrent(autoplay: boolean, refreshStream = false, restricted 
 
   let videoId = item.track.videoId;
   let playVideo = false;
-  if (get(videoPreferred)) {
+  loadedForVideo = wantsVideo();
+  if (loadedForVideo) {
     // Fetch the player/decipher code and DASH module while locating the video,
     // rather than waiting for the counterpart request to finish first.
     void getInnertube(session, { retrievePlayer: true }).catch(() => {});
@@ -725,7 +791,7 @@ async function loadCurrent(autoplay: boolean, refreshStream = false, restricted 
         if (pendingResume?.videoId === videoId) pendingResume.videoId = counterpart.videoId;
         videoId = counterpart.videoId;
         playerStore.update(p => ({ ...p, track: counterpart }));
-      }
+      } else noVideoFor = item.queueId;
     } catch (error) {
       if (stale()) return;
       // A failed availability lookup should not interrupt ordinary audio or
@@ -846,6 +912,8 @@ async function loadCurrent(autoplay: boolean, refreshStream = false, restricted 
     if (await skipRestricted(e)) return;
     if (stale()) return;
     let err = toCherryError(e);
+    // The retry below usually hides this first failure; the developer log keeps it.
+    logDev('stream', `Stream failed, retrying without the cache: ${err.message}`, currentTrackLabel());
     // The cached stream URL may have expired: retry once per load, bypassing
     // the cache.
     try {

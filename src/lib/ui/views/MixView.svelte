@@ -8,7 +8,9 @@
   import { playRadio, type RadioPage } from '$lib/app/services/radio';
   import type { AuthSession, RadioEndpoint } from '$lib/core/models';
   import EntityHeader from '$lib/ui/components/EntityHeader.svelte';
+  import CollectionHeading from '$lib/ui/components/CollectionHeading.svelte';
   import TrackList from '$lib/ui/components/TrackList.svelte';
+  import { publishPageActions } from '$lib/ui/actions/publishPageActions';
   import TrackListSkeleton from '$lib/ui/components/TrackListSkeleton.svelte';
   import { fade } from '$lib/ui/transitions';
 
@@ -59,15 +61,14 @@
 
 <div class="mx-auto max-w-[80rem] py-6">
   {#if mix}
-    <EntityHeader {thumbnails} condensed {loading} fallbackIcon="ph-duotone ph-play-circle">
-      <div class="min-w-0">
-        <span class="rounded-full bg-white/[0.06] px-3 py-0.5 text-[10px] font-semibold text-zinc-300">Mix</span>
-        <h1 class="mt-2 line-clamp-2 text-2xl font-extrabold tracking-tight text-white sm:text-4xl">{mix.title}</h1>
-        <p class="mt-1.5 text-[12px] text-zinc-400">{tracks.length ? `${tracks.length} songs loaded` : 'Made for you'}</p>
-        <button class="cherry-nav-button mt-5 flex h-[42px] items-center gap-2 rounded-full px-5 text-[13px] font-semibold text-white disabled:opacity-40" disabled={!tracks.length} onclick={() => play()}>
-          <i class="ph-fill ph-play text-xl" aria-hidden="true"></i>Play
+    <EntityHeader {thumbnails} {loading} fallbackIcon="ph-duotone ph-play-circle">
+      <CollectionHeading kind="Mix" title={mix.title} meta={[tracks.length ? `${tracks.length} songs loaded` : 'Made for you']}>
+        <button use:publishPageActions={{ play: () => play(), disabled: !tracks.length }}
+          class="cherry-btn-scrim flex h-10 shrink-0 items-center justify-center gap-2 rounded-full bg-[var(--color-accent)] pl-4 pr-5 text-[13px] font-semibold text-white transition-[filter] hover:brightness-110 disabled:cursor-default disabled:opacity-40 disabled:hover:brightness-100"
+          disabled={!tracks.length} onclick={() => play()}>
+          <i class="ph-fill ph-play text-lg leading-none" aria-hidden="true"></i>Play
         </button>
-      </div>
+      </CollectionHeading>
     </EntityHeader>
     {#if loading}<TrackListSkeleton rows={8} />
     {:else if tracks.length}

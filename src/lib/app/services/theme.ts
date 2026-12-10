@@ -13,6 +13,22 @@
 import { isDesktop } from './platform';
 import { clampLuminance, dominantColour, fromHex, mix, toHex, vividify, type Rgb } from './themeColor';
 
+/** How long a theme colour change eases (the root tokens in app.css, the
+ *  accent wash crossfade and the title bar's player colour). */
+export const THEME_TRANSITION_MS = 300;
+
+let changingTimer: ReturnType<typeof setTimeout> | null = null;
+/** While the root tokens animate, `.theme-changing` stops elements' own colour
+ *  transitions (app.css): they would chase the moving tokens and end late. */
+function markThemeChanging(): void {
+  const root = document.documentElement;
+  if (!root.classList.contains('theme-ready') || root.classList.contains('no-accent-transition')) return;
+  root.classList.add('theme-changing');
+  if (changingTimer) clearTimeout(changingTimer);
+  // One frame of slack so the class outlives the last frame of the tokens.
+  changingTimer = setTimeout(() => { root.classList.remove('theme-changing'); changingTimer = null; }, THEME_TRANSITION_MS + 50);
+}
+
 const DEFAULT_PAIR = {
   accent: { r: 255, g: 77, b: 94 } as Rgb,
   accent2: { r: 255, g: 138, b: 92 } as Rgb,
@@ -105,10 +121,22 @@ function applyAccent(preview = false): void {
   const accent2 = lightMode
     ? clampLuminance(current.accent2, 0.2, 0.55)
     : clampLuminance(current.accent2, 0.55, 1);
-  root.setProperty('--color-accent', toHex(accent));
-  root.setProperty('--color-accent2', toHex(accent2));
-  if (preview) return;
-  applySurfaceTint();
+  const tokens: Record<string, string> = { '--color-accent': toHex(accent), '--color-accent2': toHex(accent2) };
+  if (preview) {
+    for (const [token, value] of Object.entries(tokens)) root.setProperty(token, value);
+    return;
+  }
+  Object.assign(tokens, surfaceTint());
+  // The same colours again (the next song from the same album, a repeat):
+  // nothing would move, so skip the whole-window transition and its restyle.
+  if (Object.entries(tokens).every(([token, value]) => root.getPropertyValue(token) === value)) {
+    saveAppearanceSnapshot();
+    return;
+  }
+  markThemeChanging();
+  for (const [token, value] of Object.entries(tokens)) {
+    if (value) root.setProperty(token, value); else root.removeProperty(token);
+  }
   saveAppearanceSnapshot();
 }
 
@@ -126,7 +154,7 @@ export function setLightMode(on: boolean): void {
  */
 const SURFACE_TOKENS: Record<string, { dark: string; light: string }> = {
   '--color-surface': { dark: '#050505', light: '#f4f4f5' },
-  '--color-card': { dark: '#1c1c1c', light: '#f4f4f5' },
+  '--color-card': { dark: '#1c1c1c', light: '#ffffff' },
   '--color-elevated': { dark: '#1a1a1a', light: '#ffffff' },
   '--color-field': { dark: '#1a1a1a', light: '#ffffff' },
   '--color-popover': { dark: '#101010', light: '#ffffff' },
@@ -142,21 +170,18 @@ export function setTinted(on: boolean): void {
   applyAccent();
 }
 
-/** Override (or restore) the neutral surface tokens with accent-tinted values. */
-function applySurfaceTint(): void {
-  const root = document.documentElement.style;
-  if (!tinted) {
-    for (const token of Object.keys(SURFACE_TOKENS)) root.removeProperty(token);
-    return;
-  }
+/** The neutral surface tokens: accent-tinted values, or '' to restore the
+ *  stylesheet's own. */
+function surfaceTint(): Record<string, string> {
   // Light surfaces are near-white, where a little accent reads even less than on
   // the near-black dark surfaces, so they get a stronger mix.
   const amount = lightMode ? 0.13 : 0.1;
+  const tokens: Record<string, string> = {};
   for (const [token, base] of Object.entries(SURFACE_TOKENS)) {
-    const from = fromHex(lightMode ? base.light : base.dark);
-    if (!from) continue;
-    root.setProperty(token, toHex(mix(from, current.accent, amount)));
+    const from = tinted ? fromHex(lightMode ? base.light : base.dark) : null;
+    tokens[token] = from ? toHex(mix(from, current.accent, amount)) : '';
   }
+  return tokens;
 }
 
 /** Set the accent (and its lighter companion) from an RGB colour. */

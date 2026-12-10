@@ -33,6 +33,9 @@ it('loads a signed-in profile with its parameters, opens the server mix without 
     expect(getBrowsePage).toHaveBeenNthCalledWith(1, 'UCowner', expect.objectContaining({ cookie: 'SID=synthetic' }), 'own-profile', undefined);
     const play = target.querySelector<HTMLButtonElement>('header [aria-label="Open personal mix"]')!;
     expect(play).not.toBeNull();
+    // Without mix art the card shows a plain tile, not the profile picture again.
+    expect(play.querySelector('img')).toBeNull();
+    expect(play.querySelector('[data-personal-mix-art] .ph-shuffle')).not.toBeNull();
     play.click();
     expect(openMix).toHaveBeenCalledWith(endpoint, 'Personal mix', expect.any(Array));
     expect(playRadio).not.toHaveBeenCalled();
@@ -57,6 +60,9 @@ it('moves the personal mix shelf into the header without a duplicate shelf or pl
     expect(card.querySelector('img')?.src).toBe('https://image.test/mix');
     expect(target.querySelectorAll('[aria-label="Open personal mix"]')).toHaveLength(1);
     expect(target.querySelector('h2')).toBeNull();
+    // Compact (80px) so it clears the banner card; no play glyph, it opens the page.
+    expect(card.classList.contains('h-20')).toBe(true);
+    expect(card.querySelector('.ph-play')).toBeNull();
     card.click();
     expect(openMix).toHaveBeenCalledWith({ playlistId: 'RDmix' }, 'Personal mix', [{ url: 'https://image.test/mix' }]);
     expect(playRadio).not.toHaveBeenCalled();

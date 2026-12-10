@@ -12,6 +12,7 @@
   import ShelfSkeleton from '$lib/ui/components/ShelfSkeleton.svelte';
   import { fade } from '$lib/ui/transitions';
   import EntityHeader from '$lib/ui/components/EntityHeader.svelte';
+  import CollectionHeading from '$lib/ui/components/CollectionHeading.svelte';
   import { playRadio } from '$lib/app/services/radio';
   import { copyText } from '$lib/app/services/links';
   import { notify } from '$lib/app/services/contextMenu';
@@ -48,7 +49,9 @@
   $: mixEntry = mixSection ? entriesOf(mixSection)[0] : undefined;
   $: mixAction = isProfile ? header?.actions?.find(action => /personal mix/i.test(action.label)) : undefined;
   $: hasMix = !!mixEntry || !!mixAction;
-  $: mixArtwork = thumbnailSources(mixEntry?.thumbnails?.length ? mixEntry.thumbnails : profileArtwork, 320);
+  // Only the mix's own art: the profile picture beside it is already the
+  // header's cover, so a mix without art gets a plain tile instead.
+  $: mixArtwork = thumbnailSources(mixEntry?.thumbnails ?? [], 160);
   $: profileActions = (header?.actions ?? []).filter(action => !hasMix || action !== mixAction);
   $: key = `${page?.browseId}:${page?.params ?? ''}:${authIdentity($authStore)}:${$activeChannelStore?.pageId ?? ''}`;
   $: if (page && key !== loadedKey) {
@@ -158,30 +161,36 @@
 
 <div class="mx-auto pb-6 {isProfile ? 'max-w-[80rem] pt-6' : 'max-w-[100rem]'}">
   {#if isProfile}
-    <EntityHeader thumbnails={profileArtwork} banner={header?.banner ?? []} condensed loading={loading && !header} aside={hasMix} round fallbackIcon="ph-duotone ph-user">
-        <div class="min-w-0">
-          <div class="w-fit rounded-full bg-white/[0.06] px-3 py-0.5 text-[10px] font-semibold text-zinc-300">Profile</div>
-          <h1 class="mt-2 line-clamp-2 text-2xl font-extrabold tracking-tight text-white sm:text-4xl">{header?.title || page?.title || 'Profile'}</h1>
-          {#if header?.subtitle}<p class="mt-1.5 text-[12px] text-zinc-400">{header.subtitle}</p>{/if}
-          {#if header?.description}<p class="mt-3 line-clamp-3 max-w-3xl whitespace-pre-line text-[12px] leading-relaxed text-zinc-400" title={header.description}>{header.description}</p>{/if}
-          {#if profileActions.length}
-            <div class="mt-4 flex flex-wrap gap-2">
-              {#each profileActions as action}
-                <button class="cherry-nav-button flex h-[42px] items-center justify-center gap-2 rounded-full px-5 text-[13px] font-semibold text-white transition-colors disabled:cursor-default disabled:opacity-40"
-                  disabled={actionBusy} onclick={() => runAction(action)}>
-                  <i class="{action.playback ? 'ph-fill ph-play' : action.share ? 'ph ph-share-network' : 'ph ph-arrow-right'} text-xl leading-none" aria-hidden="true"></i>{action.label}
-                </button>
-              {/each}
-            </div>
-          {/if}
-        </div>
+    <EntityHeader thumbnails={profileArtwork} banner={header?.banner ?? []} loading={loading && !header} actions={profileActions.length > 0} aside={hasMix} round fallbackIcon="ph-duotone ph-user">
+      {#if profileActions.length}
+        <CollectionHeading kind="Profile" title={header?.title || page?.title || 'Profile'} meta={header?.subtitle ? [header.subtitle] : []} description={header?.description ?? ''}>
+          {#each profileActions as action, index}
+            <button class="{index === 0 && action.playback ? 'cherry-btn-scrim bg-[var(--color-accent)] hover:brightness-110' : 'cherry-nav-button'} flex h-10 shrink-0 items-center justify-center gap-2 rounded-full pl-4 pr-5 text-[13px] font-semibold text-white transition-[filter,background-color] disabled:cursor-default disabled:opacity-40"
+              disabled={actionBusy} onclick={() => runAction(action)}>
+              <i class="{action.playback ? 'ph-fill ph-play' : action.share ? 'ph ph-share-network' : 'ph ph-arrow-right'} text-lg leading-none" aria-hidden="true"></i>{action.label}
+            </button>
+          {/each}
+        </CollectionHeading>
+      {:else}
+        <CollectionHeading kind="Profile" title={header?.title || page?.title || 'Profile'} meta={header?.subtitle ? [header.subtitle] : []} description={header?.description ?? ''} />
+      {/if}
         <svelte:fragment slot="aside">
-          <button class="cherry-nav-button group flex w-full items-center gap-3 rounded-2xl p-3 text-left transition-colors" onclick={openPersonalMix} aria-label="Open personal mix">
-            <span class="relative block aspect-square w-20 shrink-0 overflow-hidden rounded-xl bg-white/5">
-              {#if mixArtwork.length}<img use:artwork={{ urls: mixArtwork }} alt="" class="h-full w-full object-cover" />{/if}
-              <span class="absolute inset-0 flex items-center justify-center bg-black/25 text-white"><i class="ph ph-arrow-up-right text-3xl" aria-hidden="true"></i></span>
+          <!-- 80px tall: bottom-aligned with the 144px cover it clears the
+               banner card the header row overlaps by 56px. -->
+          <button data-personal-mix class="cherry-nav-button group flex h-20 w-full items-center gap-3 rounded-2xl p-2 pr-3 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]" onclick={openPersonalMix} aria-label="Open personal mix">
+            <span class="relative block h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-[linear-gradient(135deg,var(--color-accent),color-mix(in_srgb,var(--color-accent)_35%,black))]" data-personal-mix-art>
+              {#if mixArtwork.length}
+                <img use:artwork={{ urls: mixArtwork }} alt="" class="h-full w-full object-cover" />
+              {:else}
+                <span class="flex h-full w-full items-center justify-center text-2xl text-white/90"><i class="ph-fill ph-shuffle" aria-hidden="true"></i></span>
+              {/if}
             </span>
-            <span class="min-w-0"><span class="block text-[13px] font-semibold text-white">Personal mix</span><span class="mt-1 block text-[10px] text-zinc-400">Made for you · Private</span></span>
+            <span class="min-w-0 flex-1">
+              <span class="block truncate text-[14px] font-semibold leading-5 text-white">Personal mix</span>
+              <span class="mt-0.5 flex items-center gap-1 text-[12px] leading-4 text-zinc-400"><i class="ph ph-lock-simple text-[12px]" aria-hidden="true"></i>Made for you</span>
+            </span>
+            <!-- Opens the mix page (it does not start playback). -->
+            <i class="ph ph-caret-right shrink-0 text-base text-zinc-500 transition-[color,transform] group-hover:translate-x-0.5 group-hover:text-zinc-200 motion-reduce:transition-none" aria-hidden="true"></i>
           </button>
         </svelte:fragment>
     </EntityHeader>

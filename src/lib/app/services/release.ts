@@ -71,3 +71,22 @@ export function buildDate(stamp: string): string {
   const match = stamp.match(/\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}Z?/);
   return match ? match[0] : stamp;
 }
+
+/**
+ * The build number Vite injects (CI run number, or the git short hash for a
+ * local build). Empty where the constant is not defined (unit tests).
+ */
+export function buildNumber(): string {
+  return typeof __CHERRY_BUILD_NUMBER__ === 'string' ? __CHERRY_BUILD_NUMBER__ : '';
+}
+
+/** `2.4.0 Nayoro`: the version with its codename, as About shows it. */
+export function versionName(version: string): string {
+  const codename = releaseCodename(version);
+  return codename ? `${version} ${codename}` : version;
+}
+
+/** `Build 123` (CI) or `Build abc1234` (local), or empty when unknown. */
+export function buildLabel(build: string = buildNumber()): string {
+  return build ? `Build ${build}` : '';
+}

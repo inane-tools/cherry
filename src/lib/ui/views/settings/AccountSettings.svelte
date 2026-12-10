@@ -3,17 +3,9 @@
   import SettingsSection from '$lib/ui/components/SettingsSection.svelte';
   import Toggle from '$lib/ui/components/Toggle.svelte';
   import Dropdown from '$lib/ui/components/Dropdown.svelte';
-  import { onDestroy } from 'svelte';
   import { get } from 'svelte/store';
-  import {
-    authStore,
-    beginYtmLogin,
-    cancelYtmLogin,
-    finishYtmLogin,
-    pollYtmStatus,
-    signInWithCookie,
-    signOut,
-  } from '$lib/app/services/auth';
+  import { signInWithCookie, signOut } from '$lib/app/services/auth';
+  import { abandonSignIn, cancelSignIn, signInState, startSignIn } from '$lib/app/services/signIn';
   import { libraryError, libraryLoading, playlistStore, refreshLibrary, reloadAll } from '$lib/app/services/playlists';
   import {
     activeChannelStore,
@@ -25,6 +17,8 @@
   import { setDefaultPlaylist } from '$lib/app/services/playlistEdit';
   import { addablePlaylistsStore, loadAddablePlaylists } from '$lib/app/services/addablePlaylists';
   import { errorMessage, isDesktop } from '$lib/app/services/platform';
+  import { thumbnailSources } from '$lib/core/models';
+  import { shownAuth, signInPreview, stopSignInPreview } from '$lib/app/services/signInPreview';
 
   /** Called after a successful sign-out (Settings refreshes the data size). */
   export let onSignedOut: () => void | Promise<void> = () => {};
@@ -36,26 +30,24 @@
   // The default-playlist list must only contain writable playlists.
   void loadAddablePlaylists();
 
-  type LoginPhase = 'idle' | 'starting' | 'waiting';
-  let phase: LoginPhase = 'idle';
-  let popupStatus = '';
+  // The login window flow is shared with the welcome gate (services/signIn).
+  $: phase = $signInState.phase;
+  $: popupStatus = $signInState.status;
+  $: if ($signInState.error) error = $signInState.error;
   let message = '';
   let error = '';
-  let polling = false;
-  // Bumped by every start, cancel and sign-out. A poll that resolves after its
-  // attempt ended (e.g. Cancel while it was awaiting) must not write status or
-  // finish a sign-in the user abandoned.
-  let loginAttempt = 0;
-  let statusTimer: ReturnType<typeof setInterval> | null = null;
 
   // Manual fallback
   let showPaste = false;
+  /** Brand account list, opened from the account name in the header. */
+  let showChannels = false;
+  $: hasBrandAccounts = !!$shownAuth && $channelsStore.length > 1;
   let cookie = '';
   let label = '';
   let busy = false;
 
   $: playlistOptions = [
-    { value: '', label: 'Always ask' },
+    { value: '', label: 'Always ask', icon: 'ph-question' },
     ...($settingsStore.defaultPlaylistBrowseId &&
     !$addablePlaylistsStore.some((p) => p.browseId === $settingsStore.defaultPlaylistBrowseId)
       ? [
@@ -65,7 +57,7 @@
           },
         ]
       : []),
-    ...$addablePlaylistsStore.map((p) => ({ value: p.browseId, label: p.title })),
+    ...$addablePlaylistsStore.map((p) => ({ value: p.browseId, label: p.title, images: thumbnailSources(p.thumbnails ?? [], 60) })),
   ];
 
   async function setDefaultPlaylistById(id: string): Promise<void> {
@@ -74,7 +66,7 @@
   }
 
   $: profile = $activeChannelStore;
-  $: name = profile?.name || $authStore?.accountLabel || 'No session';
+  $: name = profile?.name || $shownAuth?.accountLabel || 'No session';
   $: initial = name.charAt(0).toUpperCase() || 'Y';
 
   async function chooseChannel(pageId: string) {
@@ -87,83 +79,22 @@
     finally { busy = false; }
   }
 
-  function stopPolling() {
-    if (statusTimer) clearInterval(statusTimer);
-    statusTimer = null;
-  }
-
-  async function checkLogin() {
-    // Never overlap polls: reading native cookies while another read (or the
-    // window teardown) is in flight is what tripped the wry panic.
-    if (polling) return;
-    polling = true;
-    const attempt = loginAttempt;
-    try {
-      const status = await pollYtmStatus();
-      if (attempt !== loginAttempt) return;
-      if (!status.open && !status.loggedIn) {
-        // The user closed the window. Stop polling instead of hammering the
-        // browser cookie store after its login window has closed.
-        stopPolling();
-        if (phase === 'waiting') {
-          phase = 'idle';
-          popupStatus = 'Login window closed';
-        }
-        return;
-      }
-      popupStatus = status.loggedIn ? 'Account detected — finishing…' : `Waiting for sign-in…`;
-    if (status.loggedIn) {
-      stopPolling();
-      try {
-        await finishYtmLogin();
-        // Resolve the channel context and the profile straight away, instead
-        // of leaving the top bar/account blank until a later reload.
-        await reloadAll();
-        await refreshActiveProfile();
-        message = `Signed in — ${get(playlistStore).length} playlists loaded.`;
-      } catch (e) {
-        error = e instanceof Error ? e.message : String(e);
-      } finally {
-        phase = 'idle';
-      }
-    }
-    } finally {
-      polling = false;
-    }
-  }
-
-  function startPolling() {
-    stopPolling();
-    statusTimer = setInterval(() => void checkLogin(), 2500);
-    void checkLogin();
-  }
-
-  async function loginWithYouTube() {
-    loginAttempt++;
-    phase = 'starting';
+  function loginWithYouTube() {
     message = '';
     error = '';
-    try {
-      await beginYtmLogin();
-      phase = 'waiting';
-      startPolling();
-    } catch (e) {
-      phase = 'idle';
-      error = e instanceof Error ? e.message : String(e);
-    }
+    void startSignIn(({ playlists, preview }) => {
+      // Acting out a sign-in ends the preview, as a real one would.
+      if (preview) stopSignInPreview();
+      else message = `Signed in — ${playlists} playlists loaded.`;
+    });
   }
 
   function cancelLogin() {
-    loginAttempt++;
-    stopPolling();
-    cancelYtmLogin();
-    phase = 'idle';
-    popupStatus = '';
+    cancelSignIn();
   }
 
   async function disconnect() {
-    loginAttempt++;
-    stopPolling();
+    abandonSignIn();
     message = '';
     error = '';
     try {
@@ -189,6 +120,8 @@
 
   async function pasteLogin(e: SubmitEvent) {
     e.preventDefault();
+    // Sign-in preview: the token is not used, and the session stays as it is.
+    if ($signInPreview) { cookie = ''; stopSignInPreview(); return; }
     busy = true;
     message = '';
     error = '';
@@ -205,11 +138,16 @@
     }
   }
 
-  onDestroy(stopPolling);
 </script>
 
-<SettingsSection id="settings-account" title={name} description={`${profile?.handle ? `${profile.handle} · ` : ''}${$playlistStore.length} playlists`}>
-  <span slot="leading" class="h-9 w-9 shrink-0 overflow-hidden rounded-full bg-[var(--color-avatar)]">
+<SettingsSection
+  id="settings-account"
+  title={name}
+  description={`${profile?.handle ? `${profile.handle} · ` : ''}${$playlistStore.length} playlists`}
+  onToggle={hasBrandAccounts ? () => (showChannels = !showChannels) : undefined}
+  expanded={showChannels}
+>
+  <span slot="leading" class="h-11 w-11 shrink-0 overflow-hidden rounded-full bg-[var(--color-avatar)]">
     {#if profile?.avatarUrl}
       <img src={profile.avatarUrl} alt="" class="h-full w-full object-cover" />
     {:else}
@@ -218,19 +156,20 @@
   </span>
 
   <span slot="action">
-    {#if $authStore}
+    {#if $shownAuth}
       <div class="flex items-center gap-2">
         <button
-          class="flex h-8 w-8 items-center justify-center rounded-lg bg-white/[0.06] text-zinc-400 transition-colors hover:bg-white/[0.1] hover:text-white disabled:opacity-40"
+          class="cherry-settings-button"
           disabled={$libraryLoading}
           onclick={refreshPlaylists}
           title="Refresh playlists"
-          aria-label="Refresh playlists"
+          data-refresh-playlists
         >
           <i class="ph ph-arrow-clockwise text-sm" class:animate-spin={$libraryLoading}></i>
+          {$libraryLoading ? 'Refreshing…' : 'Refresh'}
         </button>
         <button
-          class="flex items-center gap-1.5 rounded-lg bg-rose-500/10 h-8 px-3 text-[11px] text-rose-300 transition-colors hover:bg-rose-500/20"
+          class="cherry-settings-button" data-tone="danger"
           onclick={disconnect}
         >
           <i class="ph ph-sign-out text-sm"></i>
@@ -240,22 +179,22 @@
     {/if}
   </span>
 
-  {#if $authStore && $libraryError}
+  {#if $shownAuth && $libraryError}
     <p class="mb-3 text-xs text-amber-200">Signed in, but the library could not be loaded: {$libraryError}</p>
   {/if}
-  {#if $authStore?.persistence === 'memory'}
+  {#if $shownAuth?.persistence === 'memory'}
     <p class="mb-3 text-xs text-amber-200">Signed in for this session only. Secure credential storage is unavailable; unlock your system keyring to remember sign-in after closing Cherry.</p>
   {/if}
-  {#if !$authStore && phase !== 'waiting'}
+  {#if !$shownAuth && phase !== 'waiting'}
     <button
-      class="cherry-btn-scrim flex w-full items-center justify-center gap-2 rounded-lg bg-[var(--color-accent)] px-3 py-2.5 text-[12px] font-semibold text-white transition-colors hover:bg-[var(--color-accent2)] disabled:opacity-40"
-      disabled={phase === 'starting' || !isDesktop()}
+      class="cherry-settings-button w-full !h-10" data-tone="accent"
+      disabled={phase === 'starting' || (!isDesktop() && !$signInPreview)}
       onclick={loginWithYouTube}
     >
       <i class="ph-fill ph-youtube-logo text-base"></i>
       {phase === 'starting' ? 'Opening…' : 'Sign in with YouTube Music'}
     </button>
-    {#if !isDesktop()}
+    {#if !isDesktop() && !$signInPreview}
       <p class="mt-2 text-[10px] text-zinc-600">In-app sign-in needs the desktop app.</p>
     {/if}
   {/if}
@@ -270,7 +209,7 @@
     </div>
   {/if}
 
-  {#if !$authStore}
+  {#if !$shownAuth}
     <button
       class="mt-3 flex items-center gap-1 text-[10px] text-zinc-500 transition-colors hover:text-zinc-300"
       onclick={() => (showPaste = !showPaste)}
@@ -293,7 +232,7 @@
         />
         <button
           disabled={busy || !cookie.trim()}
-          class="cherry-btn-scrim rounded-lg bg-[var(--color-accent)] h-8 px-3 text-[11px] font-semibold text-white transition-colors hover:bg-[var(--color-accent2)] disabled:opacity-40"
+          class="cherry-settings-button" data-tone="accent"
         >
           {busy ? 'Saving…' : 'Save'}
         </button>
@@ -301,8 +240,9 @@
     {/if}
   {/if}
 
-  {#if $authStore && $channelsStore.length > 1}
+  {#if hasBrandAccounts && showChannels}
     <div class="mt-4 border-t border-white/[0.06] pt-3">
+      <!-- Collapsed by default; the account name above toggles it. -->
       <div class="flex flex-col gap-0.5">
         {#each $channelsStore.filter((c) => c.isChannel) as channel}
           <button
@@ -330,19 +270,20 @@
     </div>
   {/if}
 
-  {#if $authStore}
-    <div class="mt-4 border-t border-white/[0.06] pt-3">
-      <div class="mb-4 flex items-center justify-between gap-4">
-        <span class="flex items-center gap-2 text-[12px] text-zinc-300"><i class="ph-fill ph-youtube-logo text-base" aria-hidden="true"></i>Show YouTube playlists</span>
+  {#if $shownAuth}
+    <!-- Two evenly spaced rows: label, and the control at the right. -->
+    <div class="mt-4 flex flex-col gap-3 border-t border-white/[0.06] pt-4" data-account-rows>
+      <div class="flex items-center justify-between gap-4">
+        <span class="text-[12px] text-zinc-300">Show YouTube playlists</span>
         <Toggle checked={$settingsStore.showYoutubePlaylists} label="Show YouTube playlists" onchange={(value) => updateSettings({ showYoutubePlaylists: value })} />
       </div>
       <div class="flex items-center justify-between gap-4">
-        <span class="text-[12px] text-zinc-300">Default save playlist</span>
+        <span class="shrink-0 text-[12px] text-zinc-300">Default save playlist</span>
         <Dropdown
           value={$settingsStore.defaultPlaylistBrowseId}
           options={playlistOptions}
           onchange={setDefaultPlaylistById}
-          buttonClass="max-w-[55%]"
+          buttonClass="max-w-[18rem]"
           ariaLabel="Default save playlist"
         />
       </div>

@@ -196,7 +196,7 @@
             >
           </span>
           <button
-            class="rounded-lg bg-white/[0.06] h-8 px-3 text-[11px] text-zinc-400 transition-colors hover:bg-white/[0.1] hover:text-white"
+            class="cherry-settings-button"
             onclick={disconnectLastfm}
           >
             Disconnect
@@ -267,7 +267,7 @@
         </div>
         <div class="mt-3 flex flex-wrap items-center gap-2">
           <button
-            class="cherry-btn-scrim flex items-center gap-1.5 rounded-lg bg-[var(--color-accent)] h-8 px-3 text-[11px] font-semibold text-white transition-colors hover:bg-[var(--color-accent2)] disabled:opacity-40"
+            class="cherry-settings-button" data-tone="accent"
             disabled={lastfmBusy || !lastfmKey.trim() || !lastfmSecret.trim()}
             onclick={connectLastfm}
           >
@@ -276,7 +276,7 @@
           </button>
           {#if lastfmToken}
             <button
-              class="rounded-lg bg-white/[0.06] h-8 px-3 text-[11px] font-semibold text-zinc-200 transition-colors hover:bg-white/[0.1] disabled:opacity-40"
+              class="cherry-settings-button"
               disabled={lastfmBusy}
               onclick={finishLastfm}
             >

@@ -1,4 +1,5 @@
 import { allowedRequest, mediaRequest } from './policy.mjs';
+import { createChromiumFetch } from './chromium-fetch.mjs';
 
 /** Bound connection/idle waits, never the total duration of an active stream. */
 export async function fetchAllowed(value, options = {}, media = false, { fetchImpl = fetch, timeoutMs = 30000 } = {}) {
@@ -146,4 +147,14 @@ export function createMediaFetch(chromiumFetch) {
   return (url, options = {}) => fetchAllowed(url, options, true, {
     fetchImpl: (target, init) => chromiumFetch(target.href, { ...init, credentials: 'omit', cache: 'no-store' }),
   });
+}
+
+/** The media relay as main.mjs builds it from Electron's `net`. It goes through
+ * `net.request`, not `net.fetch`: in `redirect: 'manual'` mode `net.fetch`
+ * throws "Redirect was cancelled" instead of returning the 302, and googlevideo
+ * often redirects a stream to another server. Every such stream got the relay's
+ * 502 and the player reported "no supported source". `net.request` exposes the
+ * redirect, so `fetchAllowed` can check the next host and follow it. */
+export function createMediaRelay(net) {
+  return createMediaFetch(createChromiumFetch(options => net.request(options)));
 }

@@ -5,6 +5,7 @@ vi.mock('$lib/app/services/catalog', () => ({ openArtist: vi.fn() }));
 vi.mock('$lib/app/services/menus', () => ({ trackMenu: vi.fn(() => []) }));
 import TrackList from '../../src/lib/ui/components/TrackList.svelte';
 import { trackMenu } from '../../src/lib/app/services/menus';
+import { playerStore } from '../../src/lib/app/services/player';
 let viewport: HTMLDivElement;
 let component: ReturnType<typeof mount>;
 let frames: FrameRequestCallback[];
@@ -53,4 +54,14 @@ it('can keyboard-focus the last song without mounting the entire collection', as
   await tick(); await tick();
   expect(document.activeElement?.closest('[data-track-index]')?.getAttribute('data-track-index')).toBe('999');
   expect(viewport.querySelectorAll('[data-track-index]').length).toBeLessThan(35);
+});
+it('marks the playing song with a speaker in place of its number', async () => {
+  const tracks = [0, 1].map(index => ({ videoId: `song-${index}`, title: `Track ${index}`, artists: [], thumbnails: [], durationSeconds: 65 }));
+  (playerStore as unknown as { set(value: unknown): void }).set({ track: tracks[1], status: 'playing' });
+  component = mount(TrackList, { target: viewport, props: { tracks, onPlay: vi.fn() } }); await tick();
+  const rows = viewport.querySelectorAll('[role="listitem"]');
+  expect(rows[0].querySelector('[data-now-playing]')).toBeNull();
+  expect(rows[1].querySelector('[data-now-playing]')).not.toBeNull();
+  expect(rows[0].textContent).toContain('1:05');
+  (playerStore as unknown as { set(value: unknown): void }).set({ track: null, status: 'paused' });
 });

@@ -4,6 +4,8 @@ import MixView from '../../src/lib/ui/views/MixView.svelte';
 import { getRadioPage } from '../../src/lib/infra/ytmusic/InnertubeClient';
 import { playRadio } from '../../src/lib/app/services/radio';
 import { authIdentity } from '../../src/lib/infra/ytmusic/authContext';
+import { get } from 'svelte/store';
+import { pageActions } from '../../src/lib/app/services/pageActions';
 
 const endpoint = { playlistId: 'RDpersonal', params: 'private-mix' };
 const session = { kind: 'cookie' as const, cookie: 'SID=synthetic', savedAt: 0 };
@@ -48,4 +50,15 @@ it('appends mix continuations without duplicates or starting playback', async ()
   expect(getRadioPage).toHaveBeenLastCalledWith(endpoint, session, 'next');
   expect(Array.from(target.querySelectorAll('button')).some(button => button.textContent === 'More')).toBe(false);
   expect(playRadio).not.toHaveBeenCalled();
+});
+
+it('publishes its Play action for the title bar while open', async () => {
+  vi.mocked(getRadioPage).mockResolvedValueOnce({ tracks: [track('first')], continuation: '' });
+  component = mount(MixView, { target });
+  await vi.waitFor(() => expect(get(pageActions)?.disabled).toBe(false));
+  get(pageActions)!.play!();
+  expect(playRadio).toHaveBeenCalledOnce();
+  await unmount(component);
+  expect(get(pageActions)).toBeNull();
+  component = mount(MixView, { target });
 });

@@ -59,6 +59,10 @@ export interface Playlist {
   browseId: BrowseId;
   title: string;
   author?: string;
+  /** The creator's small avatar, from the playlist page header. */
+  authorAvatar?: string;
+  /** Where the creator links: their profile or artist page. */
+  authorTarget?: { browseId: string; params?: string; pageType?: string };
   trackCount?: number;
   thumbnails: Thumbnail[];
 }
@@ -150,7 +154,7 @@ export interface PlaylistFolder {
   playlistIds: BrowseId[];
 }
 
-export type AppView = 'home' | 'explore' | 'search' | 'playlist' | 'artist' | 'album' | 'settings';
+export type AppView = 'home' | 'explore' | 'library' | 'search' | 'playlist' | 'artist' | 'album' | 'settings' | 'about';
 
 /** Signed-in YouTube identity (a brand channel, not the raw Google account). */
 export interface AccountProfile {

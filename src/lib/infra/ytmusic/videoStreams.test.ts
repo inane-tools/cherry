@@ -1,8 +1,12 @@
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 const getInfo = vi.hoisted(() => vi.fn());
-vi.mock('youtubei.js', () => ({ Platform: { shim: {} }, Innertube: { create: async () => ({ getInfo, session: { player: {} } }) } }));
+// Streams use /player only (getBasicInfo). `getInfo` also awaits /next; it is
+// mocked to fail so a regression back to it shows up in every test.
+const fullInfo = vi.hoisted(() => vi.fn(async () => { throw new Error('/next failed'); }));
+vi.mock('youtubei.js', () => ({ Platform: { shim: {} }, Innertube: { create: async () => ({ getBasicInfo: getInfo, getInfo: fullInfo, session: { player: {} } }) } }));
 vi.mock('./evaluator', () => ({ installEvaluator: () => {} }));
 import { getAudioStream, clearStreamCache, resetInnertubeClient } from './InnertubeClient';
+import { CLIENT_ATTEMPT_MS } from './streams';
 
 const format = (itag: number, height: number, bitrate: number, mime_type = 'video/mp4; codecs="avc1.640028"') => ({
   itag, height, bitrate, mime_type, has_video: height > 0, has_audio: height === 0 || itag === 18 || itag === 22,
@@ -12,6 +16,8 @@ const format = (itag: number, height: number, bitrate: number, mime_type = 'vide
 beforeEach(() => {
   resetInnertubeClient(); clearStreamCache(); getInfo.mockReset();
   vi.stubGlobal('MediaSource', { isTypeSupported: (mime: string) => !mime.includes('unsupported') });
+  // The CDN serves every file whole here; capped URLs are in cappedStreams.test.ts.
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('x', { status: 206 })));
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -101,4 +107,34 @@ it('keeps ordinary audio playback on its existing resolution path', async () => 
   }, toDash });
   expect((await getAudioStream('song')).stream.url).toBe('https://stream.test/18');
   expect(toDash).not.toHaveBeenCalled();
+});
+
+const clientInfo = (url: string) => ({ playability_status: { status: 'OK' }, streaming_data: {
+  formats: [{ ...format(18, 360, 1000000), url, decipher: async () => url }], adaptive_formats: [] } });
+
+it('resolves from /player alone, without waiting on the watch-next request', async () => {
+  getInfo.mockResolvedValue(progressiveInfo());
+  expect((await getAudioStream('player-only')).stream.url).toBe('https://stream.test/18');
+  expect(fullInfo).not.toHaveBeenCalled();
+});
+
+it('moves on to the next player client when one does not answer', async () => {
+  vi.useFakeTimers();
+  try {
+    getInfo.mockImplementation((_id: string, options?: { client?: string }) =>
+      options?.client === 'YTMUSIC' ? Promise.resolve(clientInfo('https://stream.test/ytmusic')) : new Promise(() => {}));
+    const result = getAudioStream('hung-web');
+    await vi.advanceTimersByTimeAsync(CLIENT_ATTEMPT_MS);
+    expect((await result).stream.url).toBe('https://stream.test/ytmusic');
+  } finally { vi.useRealTimers(); }
+});
+
+it('tries the other clients first when a refresh follows a rejected URL', async () => {
+  getInfo.mockImplementation(async (_id: string, options?: { client?: string }) =>
+    clientInfo(`https://stream.test/${options?.client ?? 'web'}`));
+  expect((await getAudioStream('rejected')).stream.url).toBe('https://stream.test/web');
+  getInfo.mockClear();
+  const refreshed = await getAudioStream('rejected', null, { refresh: true });
+  expect(refreshed.stream.url).toBe('https://stream.test/YTMUSIC');
+  expect(getInfo.mock.calls[0][1]).toEqual({ client: 'YTMUSIC' });
 });

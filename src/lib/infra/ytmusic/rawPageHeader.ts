@@ -2,7 +2,7 @@
 // artist/creator lines, description, artwork and header actions.
 
 import type { Thumbnail } from '$lib/core/models';
-import type { PageAction } from './rawHome';
+import type { BrowseTarget, PageAction } from './rawHome';
 import { browseTarget, findFirst, isNoiseSegment, textOf, thumbnailsOf, type Json } from './rawScan';
 
 /** Header shared by artist / album / (playlist) browse pages. */
@@ -15,6 +15,10 @@ export interface PageHeader {
   artist?: string;
   /** Playlist creator, separate from media type/year/count metadata. */
   author?: string;
+  /** The creator's (or album artist's) small avatar, when the header has one. */
+  authorAvatar?: string;
+  /** Where the creator's name links (their profile or artist page). */
+  authorTarget?: BrowseTarget;
   description?: string;
   thumbnails: Thumbnail[];
   banner?: Thumbnail[];
@@ -51,6 +55,8 @@ export function scanPageHeader(raw: Json): PageHeader | null {
     subtitle: textOf(header.subtitle) ?? textOf(node.subtitle) ?? textOf(header.subscriptionButton?.subscribeButtonRenderer?.longSubscriberCountText),
     artist: artistHintOf(header),
     author: creatorOf(header),
+    ...(creatorAvatarOf(header) ? { authorAvatar: creatorAvatarOf(header) } : {}),
+    ...(creatorTargetOf(header) ? { authorTarget: creatorTargetOf(header) } : {}),
     description: descriptionOf(header) ?? descriptionFromPage(raw),
     thumbnails: thumbnailsOf(header.foregroundThumbnail ?? header.thumbnail ?? header),
     ...(header.foregroundThumbnail || node.musicImmersiveHeaderRenderer ? { banner: thumbnailsOf(header.thumbnail) } : {}),
@@ -103,6 +109,31 @@ function creatorOf(header: Json): string | undefined {
   for (const source of [header?.author, header?.straplineTextOne]) {
     const name = textOf(source);
     if (name && !isNoiseSegment(name)) return name;
+  }
+  return undefined;
+}
+
+/** The avatar beside the creator: the first face of the current playlist
+ *  header's avatar stack, else the strapline thumbnail (album artist). */
+function creatorAvatarOf(header: Json): string | undefined {
+  const sources = header?.facepile?.avatarStackViewModel?.avatars?.[0]?.avatarViewModel?.image?.sources;
+  const face = Array.isArray(sources) ? sources.at(-1)?.url : undefined;
+  if (typeof face === 'string' && face) return face;
+  const strapline = thumbnailsOf(header?.straplineThumbnail);
+  return strapline.at(-1)?.url || undefined;
+}
+
+/** The creator's channel: a browse command inside the avatar stack (its tap
+ *  target), else the first channel-linked run of the strapline/subtitle. */
+function creatorTargetOf(header: Json): BrowseTarget | undefined {
+  const facepile = header?.facepile;
+  const tap = facepile && findFirst(facepile, (value) => typeof value?.browseEndpoint?.browseId === 'string');
+  const fromFacepile = tap && browseTarget(tap);
+  if (fromFacepile) return fromFacepile;
+  for (const source of [header?.straplineTextOne, header?.straplineTextTwo, header?.subtitle, header?.author]) {
+    const run = source?.runs?.find((item: Json) => /^UC/.test(item?.navigationEndpoint?.browseEndpoint?.browseId ?? ''));
+    const target = run && browseTarget(run.navigationEndpoint);
+    if (target) return target;
   }
   return undefined;
 }

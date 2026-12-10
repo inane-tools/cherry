@@ -5,19 +5,35 @@
   --chrome-control-background: color-mix(in srgb, var(--color-white) 8%, transparent);
   --chrome-control-hover-background: color-mix(in srgb, var(--color-white) 13%, transparent);
   --player-header-background: var(--chrome-control-background);
+  /* Controls laid over the big player's art or video: a light wash, a little
+     stronger than the plain chrome tint, with no backdrop blur (that re-blurred
+     the picture under every control on each video frame). A soft shadow on
+     their text and icons keeps them readable on bright frames instead. The
+     ramp is inverted in light mode, so these flip with it. */
+  --player-glass: color-mix(in srgb, var(--color-white) 12%, transparent);
+  --player-glass-hover: color-mix(in srgb, var(--color-white) 20%, transparent);
+  --player-text-shadow: 0 1px 3px color-mix(in srgb, var(--color-black) 55%, transparent);
   --default-transition-duration: 180ms;
   --default-transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 }
 .transition-opacity { transition-timing-function: cubic-bezier(0.37, 0, 0.63, 1); }
 
 /* Animate the shared tokens once on the root, rather than starting colour
-   animations on every descendant. Picker previews bypass interpolation. */
+   animations on every descendant. Picker previews bypass interpolation.
+   One clock for every theme change: these tokens, the accent wash crossfade
+   (accentWash.ts) and the title bar's player colour below all use 300ms on
+   this curve (THEME_TRANSITION_MS in theme.ts). */
 html.theme-ready:not(.no-accent-transition) {
   transition-property: --color-accent, --color-accent2, --color-surface, --color-card, --color-elevated, --color-field, --color-popover, --color-art;
   transition-duration: 300ms;
   transition-timing-function: cubic-bezier(0.37, 0, 0.63, 1);
 }
 html.no-accent-transition .transition-colors { transition-duration: 0s; }
+/* While the tokens animate (theme.ts sets .theme-changing for that long),
+   elements follow them directly. Their own colour transitions would restart
+   toward every in-between value and finish late, which is what made the
+   bars, buttons and toggles trail the rest of the window. */
+html.theme-changing .transition-colors { transition-duration: 0s !important; }
 @media (prefers-reduced-motion: reduce) {
   html.theme-ready:not(.no-accent-transition) { transition-duration: 0s; }
 }
@@ -66,7 +82,12 @@ html.no-accent-transition .transition-colors { transition-duration: 0s; }
 }
 
 @theme {
-  --font-sans: 'Gabarito Variable', ui-sans-serif, system-ui, sans-serif;
+  /* Onest covers Latin and Cyrillic. M PLUS 2 (kana, ~5,300 kanji) must come
+     before Pretendard, which also has kana; Pretendard covers Hangul, and
+     Noto Sans SC fills in the Simplified Chinese characters M PLUS 2 lacks.
+     Shared Han characters therefore take Japanese forms, even in Chinese
+     titles: titles carry no language, so CSS cannot tell the two apart. */
+  --font-sans: 'Onest Variable', 'M PLUS 2 Variable', 'Pretendard Variable', 'Noto Sans SC Variable', ui-sans-serif, system-ui, sans-serif;
   /* Near-black base with a warm accent. The accent is replaced at runtime from
      the current album art (see services/theme.ts).
      NOTE: this token is deliberately NOT called `base`. In Tailwind v4 every
@@ -121,7 +142,7 @@ body {
   background-size: 100% 220px;
   background-repeat: no-repeat;
 }
-.cherry-shell[data-accent-wash], .cherry-shell.has-page-banner {
+.cherry-shell[data-accent-wash] {
   background-image: none;
 }
 .cherry-shell-wash {
@@ -137,28 +158,33 @@ body {
   background-color: var(--color-surface);
 }
 
-/* One shallow, surface-tinted blur layer sits below sharp top-bar controls. */
+/* Solid chrome in the colour of what is behind it, rather than a blur: the
+   top bar, the sidebar, the queue, the compact player bar and every floating
+   glass surface (.cherry-glass). That is the window: the surface under the
+   top of the accent wash (off with "no gradients"). Also defined on the root
+   for menus and toasts rendered outside the shell. */
+:root, .cherry-shell {
+  --shell-wash-strength: 12%;
+  --chrome-base: color-mix(in srgb, var(--color-accent) var(--shell-wash-strength), var(--color-surface));
+  --chrome-behind: var(--chrome-base);
+  --chrome-edge: color-mix(in srgb, var(--color-white) 6%, transparent);
+}
+html.no-gradients, html.no-gradients .cherry-shell {
+  --chrome-base: var(--color-surface);
+}
 .cherry-topbar-backdrop {
   position: absolute;
   inset: 0;
   z-index: 10;
   pointer-events: none;
-  background: color-mix(in srgb, var(--color-surface) 90%, transparent);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
+  background: var(--chrome-behind);
+  border-bottom: 1px solid var(--chrome-edge);
 }
-
-/* Experimental: the music video behind the window while the player is
-   collapsed, dimmed like the visualizer so the page stays readable. */
-.cherry-video-backdrop {
-  opacity: 0.4;
-}
-.cherry-video-backdrop video {
-  object-fit: cover;
-}
-html.light .cherry-video-backdrop {
-  opacity: 0.3;
-}
+/* The chrome (bars, sidebars, queue, popups) has no background transition of
+   its own: its colour comes from the root tokens, which already animate. The
+   title bar keeps the window colour over the expanded player too (it only
+   fades out there, Titlebar): a cover-coloured bar flashed the previous
+   track's tint while the player opened and closed. */
 
 /* Experimental visualizer behind the window. Strong enough to feel, quiet
    enough that text over it stays readable; it fades away when music pauses. */
@@ -184,21 +210,6 @@ html.light .cherry-dialog-wash {
 html.no-gradients .cherry-dialog-wash {
   background: none;
 }
-/* Settings section chips: no bar at rest; once scrolled, the same dissolving
-   tint and blur as the top bar keeps them readable over content. */
-.cherry-chip-bar.scrolled::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 -16px;
-  z-index: -1;
-  pointer-events: none;
-  background: color-mix(in srgb, var(--color-popover) 94%, transparent);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
-  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 55%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 0%, #000 55%, transparent 100%);
-}
-
 /* Player bar: the floating-panel glass (below) with its subtle accent tint
    towards the bottom edge. The glass is painted on a layer behind the content
    rather than on the bar itself: an element with a backdrop filter becomes the
@@ -231,31 +242,48 @@ html.no-gradients .cherry-shell {
 .cherry-playerbar.video-mode::before {
   display: none;
 }
+html.no-gradients .compact-player-info { --seek-track-tint: 0%; }
 html.no-gradients .cherry-playerbar::before {
   background: color-mix(in srgb, var(--color-popover) var(--glass-tint), transparent);
 }
 
-/* Glass: the surface for everything that floats (side panels, player bar,
-   menus, popovers, toasts and dialogs). The popover tone, which follows the
-   theme and surface tint, over a strong blur of whatever is behind it. The
-   tint is translucent enough for the blur to read; with reduced transparency
-   it falls back to a dense flat tint. */
+/* Glass: the popover tone over a strong blur of whatever is behind it. Only
+   the expanded player's layer still uses it (`--glass-tint`); with reduced
+   transparency it falls back to a dense flat tint. */
 :root {
   --glass-tint: 72%;
   --glass-blur: 32px;
 }
-.cherry-sidebar,
-.cherry-glass {
+.cherry-sidebar {
   background: color-mix(in srgb, var(--color-popover) var(--glass-tint), transparent);
   -webkit-backdrop-filter: blur(var(--glass-blur));
   backdrop-filter: blur(var(--glass-blur));
+}
+/* Floating surfaces (toasts, the lyrics line, menus, tooltips, popovers,
+   dialogs, the search panel) share the sidebar's solid chrome instead of
+   blurring. The hairline is an inset outline, since these keep their own
+   drop shadows (box-shadow utilities). */
+.cherry-glass {
+  background: var(--chrome-behind);
+  outline: 1px solid var(--chrome-edge);
+  outline-offset: -1px;
+}
+.cherry-sidebar-rail .cherry-sidebar,
+.cherry-queue-rail .cherry-sidebar,
+.cherry-upnext-panel {
+  /* Same colour as the top bar; a hairline keeps the cards' edges visible.
+     An inset shadow, so the cards keep their size. The queue, pinned or as
+     the player bar's popup, is the same chrome. */
+  background: var(--chrome-behind);
+  box-shadow: inset 0 0 0 1px var(--chrome-edge);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 @media (prefers-reduced-transparency: reduce) {
   :root {
     --glass-tint: 96%;
   }
   .cherry-sidebar,
-  .cherry-glass,
   .cherry-playerbar::before {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
@@ -295,6 +323,59 @@ html.no-gradients .cherry-playerbar::before {
 }
 .cherry-nav-button:hover:not(:disabled) {
   background-color: var(--chrome-control-hover-background);
+}
+
+/* Settings buttons: flat, opaque pills in bold, like the toggles beside them
+   (a solid fill mixed into the card, no glass, gradient or border). Pressed
+   ones (aria-pressed) take the accent like a toggle that is on; data-tone
+   "accent" is the main action, "danger" the destructive one. Background
+   colours follow the theme clock, so only the text transitions. */
+.cherry-settings-button {
+  display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; gap: 6px;
+  height: 32px; padding: 0 14px; border-radius: 9999px; white-space: nowrap;
+  font-size: 12px; font-weight: 700; line-height: 1;
+  background-color: color-mix(in srgb, var(--color-white) 10%, var(--color-card));
+  color: var(--color-zinc-100);
+  transition: color 180ms ease;
+}
+.cherry-settings-button:hover:not(:disabled) { background-color: color-mix(in srgb, var(--color-white) 17%, var(--color-card)); color: var(--color-white); }
+.cherry-settings-button:disabled { opacity: 0.4; cursor: default; }
+.cherry-settings-button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.cherry-settings-button[data-size='sm'] { height: 28px; padding: 0 11px; font-size: 11px; }
+.cherry-settings-button[data-icon-only] { width: 32px; padding: 0; }
+.cherry-settings-button[data-tone='accent'],
+.cherry-settings-button[aria-pressed='true'] {
+  background-color: var(--color-accent); color: #fff;
+  box-shadow: inset 0 0 0 999px rgba(0, 0, 0, 0.18);
+}
+.cherry-settings-button[data-tone='accent']:hover:not(:disabled),
+.cherry-settings-button[aria-pressed='true']:hover:not(:disabled) { background-color: var(--color-accent2); color: #fff; }
+.cherry-settings-button[data-tone='danger'] {
+  background-color: color-mix(in srgb, #f43f5e 16%, var(--color-card)); color: var(--color-rose-300);
+}
+.cherry-settings-button[data-tone='danger']:hover:not(:disabled) { background-color: color-mix(in srgb, #f43f5e 24%, var(--color-card)); color: var(--color-rose-300); }
+
+/* A small pill switch (Settings: theme, colour intensity): one control-tint
+   track, the chosen option white like the section chips. */
+.cherry-segmented {
+  display: inline-flex; max-width: 100%; gap: 2px; padding: 3px;
+  border-radius: 9999px; background-color: var(--chrome-control-background);
+}
+.cherry-segmented > [role='radio'] {
+  display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 12px 0 7px;
+  border-radius: 9999px; font-size: 12px; font-weight: 600; white-space: nowrap;
+  color: var(--color-zinc-300);
+  /* Text only: background colours follow the theme clock (themeTransitions.test). */
+  transition: color 180ms ease;
+}
+.cherry-segmented > [role='radio']:hover { color: var(--color-white); }
+.cherry-segmented > [role='radio'][aria-checked='true'] { background-color: var(--color-white); color: var(--color-black); }
+
+/* Text and icons over the big player's art or video (its control row and the
+   see-through title bar). Inherited, so set once on each container. */
+.expanded-player [data-big-bar],
+header[data-titlebar].over-player {
+  text-shadow: var(--player-text-shadow);
 }
 
 html {
@@ -457,7 +538,9 @@ html {
 html.light {
   --color-surface: #f4f4f5;
   --color-line: #e4e4e7;
-  --color-card: #f4f4f5;
+  /* White cards on the light grey page: the same grey made Settings' cards
+     disappear into it (theme.ts tints the same pair). */
+  --color-card: #ffffff;
   --color-elevated: #ffffff;
   --color-field: #ffffff;
   --color-avatar: #e4e4e7;
@@ -486,6 +569,17 @@ html.light {
 
 }
 
+/* Settings and About are mostly small grey text on light cards: one step
+   darker there, so the zinc-600 hints (#a1a1aa, under 3:1 on white) and the
+   zinc-500 descriptions stay readable. The dark theme is unchanged. */
+html.light :is([data-settings-content], [data-about-page]) .text-zinc-500 { color: var(--color-zinc-400); }
+html.light :is([data-settings-content], [data-about-page]) .text-zinc-600 { color: var(--color-zinc-500); }
+
+/* Light mode: the white cards (Settings sections, the About card and link)
+   also get a hairline edge and a faint shadow, so they stay apart from the
+   page even when both are tinted with the accent. */
+html.light .cherry-card { box-shadow: 0 0 0 1px var(--color-line), 0 1px 3px rgb(0 0 0 / 0.05); }
+
 /* Native form controls (selects, colour picker, scrollbars) follow the theme. */
 html {
   color-scheme: dark;
@@ -511,6 +605,17 @@ html.light .cherry-playerbar::before {
 }
 html.light.no-gradients .cherry-playerbar::before {
   background: color-mix(in srgb, var(--color-popover) var(--glass-tint), transparent);
+}
+/* The compact player bar is solid chrome in the same colour as the top bar
+   and sidebar (`--chrome-behind`): no glass and no accent gradient (its play
+   button and seek fill keep theirs). The selector outranks the
+   light/no-gradients rules above. */
+:root .cherry-shell .compact-player-shell.cherry-playerbar::before {
+  background: var(--chrome-behind);
+  /* Flush full-width bar: one hairline toward the page, on its top edge. */
+  box-shadow: inset 0 1px 0 var(--chrome-edge);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 /* Scrollbars and sliders paint their own colours (not tokens). */
@@ -547,11 +652,6 @@ html.light .cherry-range-v {
 }
 html.light .cherry-btn-scrim {
   box-shadow: inset 0 0 0 999px rgba(0, 0, 0, 0.1);
-}
-
-/* The inane wordmark is a white SVG; invert it on light surfaces. */
-html.light .inane-wordmark {
-  filter: invert(1);
 }
 
 /* Respect the OS "reduce motion" setting: collapse every animation/transition so
@@ -591,8 +691,49 @@ html.light .win-caption > button:last-child:hover { color: #fff; }
   padding-top: 56px;
   padding-bottom: var(--cherry-player-clearance, 104px);
 }
+/* Space the inline sidebar takes on each edge. Sidebar.svelte measures its
+   width into --cherry-sidebar-inset on the shell; the side setting picks the
+   edge. Content, the queue rail, carousels and the compact player use these. */
+.cherry-shell {
+  --cherry-inset-left: var(--cherry-sidebar-inset, 0px);
+  --cherry-inset-right: 0px;
+}
+.cherry-shell[data-sidebar-side='right'] {
+  --cherry-inset-left: 0px;
+  --cherry-inset-right: var(--cherry-sidebar-inset, 0px);
+}
+/* The inline sidebar and the pinned queue end on the compact player, which
+   spans the window bottom (App sets --cherry-player-height to its measured
+   height; 0 while the expanded player covers everything anyway). */
+/* The inline sidebar is flush: square, from under the title bar (48px) to
+   the player bar and against its window edge, with one hairline on the
+   content side. The drawer
+   (narrow layout) keeps its floating cards. */
+.cherry-sidebar-rail-full, .cherry-queue-rail-full { padding-top: 48px; padding-bottom: var(--cherry-player-height, 0px); }
+.cherry-sidebar-rail-full .cherry-sidebar { box-shadow: inset -1px 0 0 var(--chrome-edge); }
+.cherry-shell[data-sidebar-side='right'] .cherry-sidebar-rail-full .cherry-sidebar { box-shadow: inset 1px 0 0 var(--chrome-edge); }
+/* The pinned queue is flush the same way, with its hairline toward the page. */
+.cherry-queue-rail-full .cherry-sidebar { box-shadow: inset 1px 0 0 var(--chrome-edge); }
+/* With no window controls on the sidebar's edge of the title bar (App.svelte
+   sets data-sidebar-full-height), the sidebar runs to the top of the window
+   and the title bar starts beside it. */
+.cherry-shell[data-sidebar-full-height] .cherry-sidebar-rail-full { padding-top: 0; }
+.cherry-shell[data-sidebar-full-height] > [data-titlebar] {
+  left: var(--cherry-inset-left);
+  right: var(--cherry-inset-right);
+}
+/* The pinned queue does the same on the right (data-queue-full-height); the
+   title bar then ends at it, and its header moves the window. */
+.cherry-shell[data-queue-full-height] .cherry-queue-rail-full { padding-top: 0; }
+.cherry-shell[data-queue-full-height] > [data-titlebar] {
+  right: calc(var(--cherry-inset-right) + var(--cherry-queue-rail));
+}
+.cherry-shell[data-queue-full-height] .cherry-queue-rail-full [data-queue-header] { -webkit-app-region: drag; }
+.cherry-shell[data-queue-full-height] .cherry-queue-rail-full [data-queue-header] :is(button, a, input) { -webkit-app-region: no-drag; }
 /* Native traffic lights stay in window coordinates when renderer zoom changes. */
 .cherry-shell.macos {
   --mac-controls-width: calc(78px / var(--cherry-ui-scale, 1));
-  --mac-titlebar-inset: calc(var(--mac-controls-width) + 16px);
+  /* 8px after the traffic lights' reserved width, the same as the back
+     button's inset and gap elsewhere (Titlebar). */
+  --mac-titlebar-inset: calc(var(--mac-controls-width) + 8px);
 }

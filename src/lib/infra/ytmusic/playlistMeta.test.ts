@@ -18,7 +18,7 @@ it.each(['straplineTextOne', 'subtitle'])('reads a playlist creator from the cha
     { text: ' · 2026' },
   ] };
   execute.mockResolvedValueOnce({ data: { header: { musicResponsiveHeaderRenderer: { ...header, [field]: creator } } } });
-  expect(await getPlaylistMeta('VLcreator')).toMatchObject({ title: 'My playlist', author: 'The curator' });
+  expect(await getPlaylistMeta('VLcreator')).toMatchObject({ title: 'My playlist', author: 'The curator', authorTarget: { browseId: 'UCcreator' } });
 });
 it('keeps creator metadata separate from playlist type and track counts', () => {
   expect(scanPageHeader({ header: { musicDetailHeaderRenderer: { ...header, subtitle: { runs: [{ text: 'Playlist · 12 songs' }] } } } })?.author).toBeUndefined();
@@ -34,10 +34,13 @@ it('loads and caches the creator from the current avatar-stack playlist header',
       facepile: { avatarStackViewModel: {
         avatars: [{ avatarViewModel: { image: { sources: [{ url: 'https://image.test/avatar' }] } } }],
         text: { content: 'The curator' },
+        rendererContext: { commandContext: { onTap: { innertubeCommand: { browseEndpoint: { browseId: 'UCcurator',
+          browseEndpointContextSupportedConfigs: { browseEndpointContextMusicConfig: { pageType: 'MUSIC_PAGE_TYPE_USER_CHANNEL' } } } } } } },
       } },
     } }] } } } }],
   } } } });
-  expect(await getPlaylistMeta('VLfacepile')).toMatchObject({ title: 'My playlist', author: 'The curator' });
+  expect(await getPlaylistMeta('VLfacepile')).toMatchObject({ title: 'My playlist', author: 'The curator', authorAvatar: 'https://image.test/avatar',
+    authorTarget: { browseId: 'UCcurator', pageType: 'MUSIC_PAGE_TYPE_USER_CHANNEL' } });
   expect(await getPlaylistMeta('VLfacepile')).toMatchObject({ author: 'The curator' });
   expect(execute).toHaveBeenCalledTimes(1);
 });

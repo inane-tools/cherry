@@ -6,6 +6,7 @@ const current = {
   toggleMaximize: () => invoke<void>('window:toggle-maximize'),
   isMaximized: () => invoke<boolean>('window:is-maximized'),
   isFullscreen: () => invoke<boolean>('window:is-fullscreen'),
+  cursorInside: () => invoke<boolean>('window:cursor-inside'),
   setTitle: (title: string) => invoke<void>('window:title', { title }),
   onResized: (callback: () => void) => listen('window-resized', callback),
   onFocusChanged: (callback: (event: { payload: boolean }) => void) => listen<boolean>('window-focus', callback),

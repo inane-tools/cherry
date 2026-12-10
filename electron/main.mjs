@@ -1,4 +1,4 @@
-import { app, BrowserWindow, BaseWindow, WebContentsView, ipcMain, protocol, net, shell, safeStorage, session, Menu, Tray, nativeImage, nativeTheme, dialog } from 'electron';
+import { app, BrowserWindow, BaseWindow, WebContentsView, ipcMain, protocol, net, shell, safeStorage, session, Menu, Tray, nativeImage, nativeTheme, dialog, screen } from 'electron';
 import { macMenuTemplate, windowChrome, installMacWindowControls } from './macos.mjs';
 import { createMpris } from './mpris.mjs';
 import { createLinuxWindow } from './linux-window.mjs';
@@ -6,8 +6,8 @@ import { installTextMenu } from './text-menu.mjs';
 import { readFile, writeFile, rename, mkdir, rm } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { assetPath, trustedRenderer, externalUrl, fullscreenPermission } from './policy.mjs';
-import { apiHeaders, createApiFetch, createMediaFetch } from './network.mjs';
+import { assetPath, trustedRenderer, externalUrl, fullscreenPermission, pointInBounds } from './policy.mjs';
+import { apiHeaders, createApiFetch, createMediaRelay } from './network.mjs';
 import { createChromiumFetch } from './chromium-fetch.mjs';
 import { captureYouTubeSession, createAuthPersistence } from './login.mjs';
 import { createDiscordPresence } from './discord.mjs';
@@ -80,7 +80,7 @@ const migration = createMigration({
 const send = (name, value) => { if (window && !window.isDestroyed()) window.webContents.send(name, value); };
 const discord = createDiscordPresence();
 const lastfm = createLastfm();
-const fetchMedia = createMediaFetch((url, options) => net.fetch(url, options));
+const fetchMedia = createMediaRelay(net);
 const chromiumApiFetch = createChromiumFetch(options => net.request(options));
 const fetchApi = createApiFetch(chromiumApiFetch);
 const updates = createUpdates({
@@ -235,6 +235,9 @@ const commands = {
   'window:toggle-maximize': () => window.isMaximized() ? window.unmaximize() : window.maximize(),
   'window:is-maximized': () => window.isMaximized(),
   'window:is-fullscreen': () => window.isFullScreen(),
+  // The page gets no pointer events over window-drag regions, so it asks
+  // whether the cursor is still over the window at all (video controls).
+  'window:cursor-inside': () => pointInBounds(screen.getCursorScreenPoint(), window.getBounds()),
   'window:title': ({ title }) => window.setTitle(String(title).slice(0, 300)),
   set_window_controls_theme: ({ dark }) => { if (typeof dark !== 'boolean') throw new Error('Invalid window controls theme'); linuxControlsDark = dark; refreshLinuxWindowControls(); },
   set_window_zoom: ({ scale }) => { if (!Number.isFinite(scale) || scale < .5 || scale > 3) throw new Error('Invalid zoom'); window.webContents.setZoomFactor(scale); macWindowControls?.refresh(); refreshLinuxWindowControls(); },

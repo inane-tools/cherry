@@ -62,13 +62,19 @@ it('can keyboard-navigate to the end without mounting the whole queue', async ()
   expect(viewport.querySelectorAll('[data-queue-row]').length).toBeLessThan(35);
 });
 
-it('shows a navigable source until a song is added manually', async () => {
+it('heads the upcoming songs "Next from:" the navigable source until a song is added manually', async () => {
   const source = { kind: 'playlist' as const, browseId: 'VLPLsource', title: 'My playlist' };
-  setQueue([{ videoId: 'a', title: 'A', artists: [], thumbnails: [] }], 0, source);
+  setQueue([{ videoId: 'a', title: 'A', artists: [], thumbnails: [] }, { videoId: 'b', title: 'B', artists: [], thumbnails: [] }], 0, source);
   component = mount(QueueList, { target: viewport }); await tick();
+  const headings = [...viewport.querySelectorAll('h3')].map(heading => heading.textContent!.replace(/\s+/g, ' ').trim());
+  expect(headings).toEqual(['Now playing', 'Next from: My playlist']);
+  // Plain sections: the playing title in the accent colour, no tinted box or drag handle.
+  expect(viewport.querySelector('[data-queue-now]')!.className).not.toContain('bg-');
+  expect(viewport.querySelector('.ph-dots-three-vertical')).toBeNull();
   const link = viewport.querySelector<HTMLButtonElement>('[aria-label="Open My playlist"]')!;
-  expect(link.textContent).toContain('Playing from playlist');
+  expect(link.closest('h3')).not.toBeNull();
   link.click(); expect(openQueueSource).toHaveBeenCalledWith(source);
   enqueue([{ videoId: 'manual', title: 'Manual', artists: [], thumbnails: [] }]); await tick();
   expect(viewport.querySelector('[aria-label="Open My playlist"]')).toBeNull();
+  expect([...viewport.querySelectorAll('h3')].map(heading => heading.textContent!.trim())).toContain('Next up');
 });

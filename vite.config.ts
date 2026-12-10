@@ -31,6 +31,21 @@ function buildStamp(): string {
   return `${rev} · ${new Date().toISOString().replace('T', ' ').slice(0, 19)}Z`;
 }
 
+/**
+ * The build number shown beside the version: the GitHub Actions run number on
+ * CI builds (it increases with every run of the Desktop builds workflow), the
+ * git short hash for local builds.
+ */
+function buildNumber(): string {
+  const run = process.env.GITHUB_RUN_NUMBER;
+  if (run && /^\d+$/.test(run)) return run;
+  try {
+    return execSync('git rev-parse --short HEAD', { cwd: dirname }).toString().trim() || 'dev';
+  } catch {
+    return 'dev';
+  }
+}
+
 // Frontend served by Vite in development and the app protocol when packaged.
 export default defineConfig({
   plugins: [svelte(), tailwindcss()],
@@ -38,6 +53,7 @@ export default defineConfig({
   define: {
     __CHERRY_BUILD__: JSON.stringify(buildStamp()),
     __APP_VERSION__: JSON.stringify(appVersion()),
+    __CHERRY_BUILD_NUMBER__: JSON.stringify(buildNumber()),
   },
   clearScreen: false,
   server: {
