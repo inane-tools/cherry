@@ -6,6 +6,18 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.4.1] — 2026-12-12
+
+Wakkanai.
+
+### Fixed
+
+- The big player keeps the view you pick (Art or Video, Queue, Lyrics). With
+  video on, a song without a video opens Lyrics for you; clicking the Lyrics
+  tab there now keeps Lyrics for the songs after it, instead of jumping back
+  to the video or the art. Reopening the player on that song opens Lyrics
+  again, as the first time, and turning video off returns to your view.
+
 ## [2.4.0] — 2026-12-10
 
 Wakkanai.

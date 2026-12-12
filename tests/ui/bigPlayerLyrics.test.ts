@@ -11,6 +11,7 @@ import { DEFAULT_SETTINGS } from '$lib/infra/storage/settingsRepo';
 import { playerExpanded, expandedPlayerPanel } from '$lib/app/services/layout';
 import { playerStore, videoMode, videoPreferred } from '$lib/app/services/player';
 import { lyricsStore } from '$lib/app/services/lyrics';
+import { choosePlayerPanel } from '$lib/app/services/playerPanel';
 import type { Track } from '$lib/core/models';
 import PlayerBar from '../../src/lib/ui/chrome/PlayerBar.svelte';
 
@@ -91,6 +92,61 @@ it('keeps the art when lyrics are off, video is off, or the song has no lyrics',
   play('c');
   expect(get(expandedPlayerPanel)).toBe('lyrics');
   lyricsStore.set({ status: 'missing', data: null }); flushSync();
+  expect(get(expandedPlayerPanel)).toBe('art');
+});
+
+// The view the user picks with the tabs is theirs: the automatic Lyrics view
+// above never moves them off it, even when it was already on screen.
+it('keeps Lyrics picked over the automatic Lyrics view', () => {
+  open();
+  videoPreferred.set(true);
+  lyricsStore.set({ status: 'ready', data: lines });
+  play('a');
+  expect(get(expandedPlayerPanel)).toBe('lyrics');
+  choosePlayerPanel('lyrics'); flushSync();
+  // A song with a video no longer returns to the Video view.
+  play('b', 'loading'); videoMode.set(true); flushSync();
+  play('b');
+  expect(get(expandedPlayerPanel)).toBe('lyrics');
+  // And a song without lyrics keeps the picked view.
+  videoMode.set(false); lyricsStore.set({ status: 'loading', data: null });
+  play('c');
+  lyricsStore.set({ status: 'missing', data: null }); flushSync();
+  expect(get(expandedPlayerPanel)).toBe('lyrics');
+});
+
+it('keeps Lyrics picked while the automatic view waits for lyrics', () => {
+  open();
+  videoPreferred.set(true);
+  lyricsStore.set({ status: 'loading', data: null });
+  play('a');
+  expect(get(expandedPlayerPanel)).toBe('lyrics');
+  choosePlayerPanel('lyrics'); flushSync();
+  lyricsStore.set({ status: 'missing', data: null }); flushSync();
+  expect(get(expandedPlayerPanel)).toBe('lyrics');
+});
+
+it('reopens on the same view as the first open for the same song', () => {
+  open();
+  videoPreferred.set(true);
+  lyricsStore.set({ status: 'ready', data: lines });
+  play('a');
+  expect(get(expandedPlayerPanel)).toBe('lyrics');
+  playerExpanded.set(false); flushSync(); playerExpanded.set(true); flushSync();
+  expect(get(expandedPlayerPanel)).toBe('lyrics');
+  // Art picked for this song stays picked when the player opens again.
+  choosePlayerPanel('art'); flushSync();
+  playerExpanded.set(false); flushSync(); playerExpanded.set(true); flushSync();
+  expect(get(expandedPlayerPanel)).toBe('art');
+});
+
+it('returns to the picked view when video is turned off under the automatic Lyrics view', () => {
+  open();
+  videoPreferred.set(true);
+  lyricsStore.set({ status: 'ready', data: lines });
+  play('a');
+  expect(get(expandedPlayerPanel)).toBe('lyrics');
+  videoPreferred.set(false); flushSync();
   expect(get(expandedPlayerPanel)).toBe('art');
 });
 
