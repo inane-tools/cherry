@@ -9,10 +9,15 @@ import { settingsStore, updateSettings } from './settings';
 
 const PANELS: readonly PlayerPanel[] = ['art', 'lyrics', 'queue'];
 
+/** The view saved in these settings; Art for anything unknown. */
+export function playerPanelOf(settings: { playerPanel?: unknown }): PlayerPanel {
+  const panel = settings.playerPanel as PlayerPanel;
+  return PANELS.includes(panel) ? panel : 'art';
+}
+
 /** The saved view; Art for anything unknown. */
 export function savedPlayerPanel(): PlayerPanel {
-  const panel = get(settingsStore).playerPanel;
-  return PANELS.includes(panel) ? panel : 'art';
+  return playerPanelOf(get(settingsStore));
 }
 
 /** Show a view the user chose, and remember it. */

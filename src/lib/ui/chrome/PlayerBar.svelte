@@ -9,7 +9,7 @@
   import { openContextMenu } from '$lib/app/services/contextMenu';
   import { trackMenu } from '$lib/app/services/menus';
   import { playerExpanded, expandedPlayerPanel, playerTabsBelow } from '$lib/app/services/layout';
-  import { savedPlayerPanel } from '$lib/app/services/playerPanel';
+  import { playerPanelOf, savedPlayerPanel } from '$lib/app/services/playerPanel';
   import { searchOpen, settingsOpen } from '$lib/app/services/overlays';
   import { queueSidebarVisible } from '$lib/app/services/queueSidebar';
   import { settingsStore, updateSettings } from '$lib/app/services/settings';
@@ -79,8 +79,23 @@
   let wasExpanded = false;
   $: if ($playerExpanded !== wasExpanded) {
     wasExpanded = $playerExpanded;
-    if (wasExpanded) expandedPlayerPanel.set(savedPlayerPanel());
+    if (wasExpanded) playerOpened();
   }
+  // In a function so the flags it resets are not dependencies of the block
+  // above (they are set by the blocks below, which would make a cycle).
+  function playerOpened() {
+    // The automatic Lyrics view was on screen when the player closed: decide
+    // it again for this song, so it opens as it did the first time. A view
+    // the user picked over it has already cleared the flag, and stays.
+    if (lyricsOpenedForAudio) lyricsFallbackFor = '';
+    lyricsOpenedForAudio = false;
+    autoLyricsFor = '';
+    expandedPlayerPanel.set(savedPlayerPanel());
+  }
+  /** The view the user last picked (saved). Any other view on screen was an
+   *  automatic switch; the picked one never is, even if a switch opened it
+   *  first and the user then clicked its tab. */
+  $: pickedPanel = playerPanelOf($settingsStore);
   $: lyricsEntry = $currentItem?.queueId ?? st.track?.videoId ?? '';
   $: playingWithoutVideo = $playerExpanded && $videoPreferred && !$videoMode && !!st.track && st.status !== 'loading';
   let lyricsFallbackFor = '';
@@ -88,8 +103,10 @@
   /** The Lyrics view on screen was opened by the fallback above, not the
    *  user: a later entry with a video returns to the Video view. */
   let lyricsOpenedForAudio = false;
-  $: if ($expandedPlayerPanel !== 'lyrics') lyricsOpenedForAudio = false;
-  $: if ($videoMode && lyricsOpenedForAudio) { lyricsOpenedForAudio = false; expandedPlayerPanel.set('art'); }
+  $: if ($expandedPlayerPanel !== 'lyrics' || $expandedPlayerPanel === pickedPanel) lyricsOpenedForAudio = false;
+  // Its reason gone (the song has a video, or video was turned off): back to
+  // the picked view.
+  $: if (($videoMode || !$videoPreferred) && lyricsOpenedForAudio) { lyricsOpenedForAudio = false; expandedPlayerPanel.set(pickedPanel); }
   $: if (playingWithoutVideo && lyricsEntry && lyricsEntry !== lyricsFallbackFor) {
     lyricsFallbackFor = lyricsEntry;
     if (videoLyricsOn && $expandedPlayerPanel === 'art' && !['missing', 'error'].includes($lyricsStore.status)) {
@@ -100,7 +117,7 @@
   }
   // Opened for the user, then found to have no lyrics: back to the art rather
   // than a "not available" note. A Lyrics view the user opened stays.
-  $: if (autoLyricsFor && (autoLyricsFor !== lyricsEntry || $expandedPlayerPanel !== 'lyrics')) autoLyricsFor = '';
+  $: if (autoLyricsFor && (autoLyricsFor !== lyricsEntry || $expandedPlayerPanel !== 'lyrics' || $expandedPlayerPanel === pickedPanel)) autoLyricsFor = '';
   $: if (autoLyricsFor && ['missing', 'error'].includes($lyricsStore.status)) { autoLyricsFor = ''; expandedPlayerPanel.set('art'); }
   // Wide windows put the art beside the lyrics, at the Art view's size.
   let windowWidth = typeof window === 'undefined' ? 0 : window.innerWidth;

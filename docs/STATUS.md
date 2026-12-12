@@ -1,13 +1,26 @@
 # Status
 
-Last updated 2026-12-10. Current release: **2.4.0 Wakkanai** (tag `v2.4.0`,
-pushed 2026-12-10; tag build pending at the time of writing).
-Test baseline (2026-12-10, Windows): typecheck clean; 659 unit + 186 UI + 112
+Last updated 2026-12-12. Current release: **2.4.1 Wakkanai** (tag `v2.4.1`,
+pushed 2026-12-12; tag build pending at the time of writing).
+Test baseline (2026-12-12, Windows): typecheck clean; 659 unit + 190 UI + 112
 node tests passing, with 1 platform-only node test skipped (the Windows-only
 test on Linux, the KDE MPRIS test on Windows); `npm run test:smoke` passes.
 
 ## Done
 
+- 2.4.1 Wakkanai (2026-12-12): the big player's view memory. The automatic
+  Lyrics view (video on, song without a video) kept its "automatic" flags when
+  the user clicked the Lyrics tab over it, so the next song with a video, or
+  missing lyrics, switched away from the user's pick. Reopening the player on
+  the same song skipped the fallback (once per song) and showed the art, and
+  turning video off left the automatic Lyrics up. PlayerBar now treats the
+  view equal to the saved pick (`playerPanelOf($settingsStore)`) as never
+  automatic, re-decides the fallback on open only if it was on screen when
+  the player closed, and returns to the pick when video turns off. Tests in
+  `tests/ui/bigPlayerLyrics.test.ts` (4 new, failing on 2.4.0). Restart,
+  collapse/re-expand and the narrow/wide tab rows were checked and already
+  restored the saved view; the queue sidebar's tabs are separate
+  (`queueTab`) and do not touch it.
 - 2.3.1 Nayoro (2026-11-11): released the fixes for known bugs 1–5 (notes in
   `docs/releases/2.3.1.md`). Typecheck and the full suite were re-run on
   Windows before tagging. The tag build (Actions run 42958530843) passed all
