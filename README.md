@@ -44,11 +44,21 @@ Get the latest version from [GitHub Releases](https://github.com/inane-tools/che
 - **macOS:** the arm64 DMG for Apple Silicon, or x64 DMG for Intel. Open it and
   drag Cherry into Applications. Builds are ad-hoc signed and not notarized;
   see [the macOS guide](docs/MACOS.md) if macOS blocks opening it.
-- **Linux:** an x86_64 AppImage or Flatpak bundle. Cherry isn’t on Flathub.
-  See [the packaging guide](docs/RELEASING.md) for details.
+- **Linux:** install from [FlatPark](https://flatpark.org/apps/tools.inane.cherry.electron/),
+  a Flatpak remote that repackages Cherry’s own AppImage from each GitHub
+  release, pinned by checksum, within minutes of the release:
 
-Windows and AppImage builds check GitHub for updates. macOS and Flatpak updates
-are installed manually.
+  ```bash
+  flatpak remote-add --if-not-exists --user flatpark https://dl.flatpark.org/flatpark.flatpakrepo
+  flatpak install --user flatpark tools.inane.cherry.electron
+  ```
+
+  Or download the x86_64 AppImage or `.flatpak` bundle from GitHub Releases.
+  Cherry isn’t on Flathub. See [the packaging guide](docs/RELEASING.md) for
+  details.
+
+Windows and AppImage builds check GitHub for updates. FlatPark installs update
+with `flatpak update`. macOS and Flatpak bundle updates are installed manually.
 
 **Coming from Cherry 1.x?** Keep it installed and close it before importing.
 Install the current version, then choose **Migrate from 1.x** on the welcome screen after accepting
