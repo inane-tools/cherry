@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 const execute = vi.hoisted(() => vi.fn());
 vi.mock('youtubei.js', () => ({ Platform: { shim: {} }, Innertube: { create: async () => ({ actions: { execute } }) } }));
 vi.mock('./evaluator', () => ({ installEvaluator: () => {} }));
-import { getTrackLyrics, getMusicVideo, getRadioPage, resetInnertubeClient } from './InnertubeClient';
+import { getTrackLyrics, getMusicVideo, getRadioPage, getVideoTiming, resetInnertubeClient } from './InnertubeClient';
 beforeEach(() => { resetInnertubeClient(); execute.mockReset(); });
 it('requests timestamped lyrics and falls back to the plain web endpoint', async () => {
   execute.mockResolvedValueOnce({ data: { navigationEndpoint: { browseEndpoint: { browseId: 'MPLYlyrics' } } } })
@@ -52,4 +52,18 @@ it('drops shared playback contexts when the clients reset (channel switch)', asy
   resetInnertubeClient();
   await getMusicVideo('song');
   expect(execute.mock.calls.filter(([path]) => path === '/next')).toHaveLength(2);
+});
+it('finds the segment map of a song and its video from the song\'s shared /next, then the video\'s', async () => {
+  const video = (videoId: string, kind: string) => ({ videoId, title: { simpleText: videoId },
+    navigationEndpoint: { watchEndpoint: { watchEndpointMusicSupportedConfigs: { watchEndpointMusicConfig: { musicVideoType: kind } } } } });
+  const segment = [{ primaryVideoStartTimeMilliseconds: '0', counterpartVideoStartTimeMilliseconds: '12000', durationMilliseconds: '180000' }];
+  execute.mockResolvedValueOnce({ data: { playlistPanelVideoWrapperRenderer: {
+    primaryRenderer: { playlistPanelVideoRenderer: video('song', 'MUSIC_VIDEO_TYPE_ATV') },
+    counterpart: [{ counterpartRenderer: { playlistPanelVideoRenderer: video('official', 'MUSIC_VIDEO_TYPE_OMV') }, segmentMap: { segment } }] } } });
+  expect(await getMusicVideo('song')).toMatchObject({ videoId: 'official' });
+  expect(await getVideoTiming('official', 'song')).toMatchObject({ song: { videoId: 'song' }, segments: [{ songStartMs: 0, videoStartMs: 12000 }] });
+  expect(execute).toHaveBeenCalledOnce(); // the player's lookup is reused
+  // A video played on its own: its /next has no pair, so there is no map.
+  execute.mockResolvedValueOnce({ data: {} });
+  expect(await getVideoTiming('lonely')).toBeNull();
 });

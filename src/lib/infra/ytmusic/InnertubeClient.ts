@@ -26,5 +26,7 @@ export { getLibraryPlaylists, getAccountProfile, getChannels, pickPrimaryChannel
 export { getHomeSections, getHomePage, getBrowsePage, getArtistPage, getAlbumPage, getCollectionTracks, streamCollectionTracks, getHomeFeed } from './pages';
 export type { HomeFeedPage, ArtistPage, AlbumPage } from './pages';
 export { getAddablePlaylists, createPlaylist, addTracksToPlaylist, removeTrackFromPlaylist, renamePlaylist, setPlaylistDescription, getPlaylistImageContext, setPlaylistCustomThumbnail, addPlaylistToLibrary, removePlaylistFromLibrary, deleteOwnedPlaylist } from './playlistEdits';
-export { getTrack, getTrackAlbum, getSongCredits, getPlaylistMeta, getTrackLyrics, getRadioPage, getMusicVideo } from './tracks';
+export { getTrack, getTrackAlbum, getSongCredits, getPlaylistMeta, getTrackLyrics, getRadioPage, getMusicVideo, getVideoTiming } from './tracks';
+export { retimeLyrics } from './videoTiming';
+export type { VideoTiming, TimingSegment } from './videoTiming';
 export type { CreditSection, PlaylistMeta } from './tracks';

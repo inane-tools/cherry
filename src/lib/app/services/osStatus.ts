@@ -9,6 +9,7 @@ import { invokeSafe, isDesktop } from './platform';
 import { settingsStore } from './settings';
 import { playerStore } from './playerState';
 import { releaseOutgoingMedia } from './mediaHandoff';
+import { discordArtwork } from './discordArt';
 
 // Discord presence is coalesced (see queueDiscord): Discord drops SET_ACTIVITY
 // updates beyond 5 per 20 s, which used to leave presence stuck on a stale
@@ -157,6 +158,10 @@ async function sendDiscordState(): Promise<void> {
   // Read state after importing IPC and after prior writes finish, so an old
   // snapshot cannot restore presence after Stop, disable, or a long pause.
   const { invoke } = await import('$lib/desktop/core');
+  // Find large art first (a music video's still may need checking), then read
+  // the state, so the presence never pairs old state with the new track.
+  const artTrack = get(playerStore).track;
+  const art = artTrack && get(settingsStore).discordEnabled ? await discordArtwork(artTrack.thumbnails) : '';
   discordDirty = false;
   discordLastPush = Date.now();
   const st = get(playerStore);
@@ -167,7 +172,10 @@ async function sendDiscordState(): Promise<void> {
       await invoke('discord_clear_presence');
       return;
     }
-    const artwork = bestThumbnail(track.thumbnails, 512);
+    // The track changed while the art was found: send its small art now, and
+    // its large art on the next push.
+    const artwork = track === artTrack ? art : bestThumbnail(track.thumbnails, 512);
+    if (track !== artTrack) queueDiscord();
     await invoke('discord_set_presence', {
       payload: {
         title: track.title,

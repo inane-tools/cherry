@@ -4,6 +4,7 @@
 import { TTL, deepFind, getActiveChannel, getInnertube, onInnertubeReset, sessionKey } from './innertube';
 import { scanPageHeader } from './rawHome';
 import { findPlaybackNode, lyricsBrowseId, musicVideoCounterpart, panelTrack, parseLyrics, parseRadio } from './rawPlayback';
+import { videoTimings, type VideoTiming } from './videoTiming';
 import type { AuthSession, Lyrics, RadioEndpoint, Thumbnail, Track } from '$lib/core/models';
 import { cached } from '$lib/infra/storage/cache';
 
@@ -239,7 +240,7 @@ export async function getPlaylistMeta(
 
 // Share the request, retaining only what lyrics/video lookup needs rather than
 // whole recommendation and playlist response trees for the last 32 songs.
-interface PlaybackContext { lyricsId?: string; video: Track | null }
+interface PlaybackContext { lyricsId?: string; video: Track | null; timings: VideoTiming[] }
 const playbackContexts = new Map<string, { expires: number; value: Promise<PlaybackContext> }>();
 onInnertubeReset(() => playbackContexts.clear());
 async function playbackContext(videoId: string, session?: AuthSession | null): Promise<PlaybackContext> {
@@ -249,7 +250,8 @@ async function playbackContext(videoId: string, session?: AuthSession | null): P
   const value = getInnertube(session).then(client => client.actions.execute('/next', { videoId, client: 'YTMUSIC' }))
     .then(response => {
       const raw = response.data ?? response;
-      return { lyricsId: lyricsBrowseId(raw), video: musicVideoCounterpart(raw, videoId) };
+      return { lyricsId: lyricsBrowseId(raw), video: musicVideoCounterpart(raw, videoId),
+        timings: videoTimings(raw).filter(timing => timing.song.videoId === videoId || timing.videoId === videoId) };
     }).catch(error => {
       if (playbackContexts.get(key)?.value === value) playbackContexts.delete(key);
       throw error;
@@ -257,6 +259,20 @@ async function playbackContext(videoId: string, session?: AuthSession | null): P
   playbackContexts.set(key, { expires: Date.now() + 120000, value });
   if (playbackContexts.size > 32) playbackContexts.delete(playbackContexts.keys().next().value!);
   return value;
+}
+
+/**
+ * How the album track of a music video maps onto the video, from the /next
+ * queue of the song (already fetched when the player looked up the video) or,
+ * for a video played on its own, of the video. Null when YouTube gives none.
+ */
+export async function getVideoTiming(videoId: string, songId?: string, session?: AuthSession | null): Promise<VideoTiming | null> {
+  for (const id of songId && songId !== videoId ? [songId, videoId] : [videoId]) {
+    const context = await playbackContext(id, session);
+    const timing = context.timings.find(item => item.videoId === videoId && (!songId || songId === videoId || item.song.videoId === songId));
+    if (timing) return timing;
+  }
+  return null;
 }
 
 /** Lyrics stay on YouTube's own endpoint, with a plain-text fallback. */

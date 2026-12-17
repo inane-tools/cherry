@@ -3,6 +3,7 @@
   import { waitForStartup } from '$lib/app/services/startup';
   import { authIdentity } from '$lib/infra/ytmusic/authContext';
   import { startLyrics } from '$lib/app/services/lyrics';
+  import { startLyricsRomaji } from '$lib/app/services/lyricsRomaji';
   import { startRadioRefill } from '$lib/app/services/radio';
   import { startUpdateChecks } from '$lib/app/services/updates';
   import { derived, get } from 'svelte/store';
@@ -115,6 +116,7 @@
   onMount(() => {
     const stopTitlebar = trackNativeTitlebar();
     const stopLyrics = startLyrics();
+    const stopLyricsRomaji = startLyricsRomaji();
     const stopRadio = startRadioRefill();
     const stopUpdates = startUpdateChecks();
     const stopMouse = startMouseNavigation();
@@ -140,7 +142,7 @@
     const stopShortcuts = startShortcuts();
     return () => {
       stopTitlebar();
-      stopLyrics();
+      stopLyrics(); stopLyricsRomaji();
       stopRadio();
       stopUpdates();
       stopMouse();

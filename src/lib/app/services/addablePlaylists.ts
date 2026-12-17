@@ -46,6 +46,24 @@ function enrich(list: Playlist[]): Playlist[] {
   });
 }
 
+// The editable list usually loads once, early, and is reused; the library
+// often arrives after it. Fill in the art then, or the Settings default
+// playlist menu and the picker keep blank tiles. Art already set (a cover
+// just uploaded) is kept.
+playlistStore.subscribe(() => {
+  const list = get(addablePlaylistsStore);
+  if (!list.some(playlist => playlist.thumbnails.length === 0)) return;
+  const filled = enrich(list.filter(playlist => playlist.thumbnails.length === 0));
+  let changed = false;
+  const next = list.map(playlist => {
+    if (playlist.thumbnails.length > 0) return playlist;
+    const match = filled.find(item => item.browseId === playlist.browseId);
+    if (match && match.thumbnails.length > 0) { changed = true; return match; }
+    return playlist;
+  });
+  if (changed) addablePlaylistsStore.set(next);
+});
+
 /**
  * The add-to-playlist menu is normally opened *for a video*; callers that list
  * playlists without one (the default-playlist setting) must still pass some

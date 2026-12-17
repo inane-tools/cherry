@@ -33,9 +33,9 @@
 
 <!-- Headed pill switches like Appearance's (video fit, hiding the big
      player's controls), then the player bar's optional buttons as labelled
-     chips under a live preview of the bar. Lyrics need no settings: the
-     lyrics button turns them on, and they come from LRCLIB, then YouTube
-     Music. -->
+     chips under a live preview of the bar. The lyrics button turns lyrics
+     on; word-by-word applies to lyrics with word timing (enhanced LRC), and
+     romanized lyrics to Japanese lyrics, read by Cherry itself. -->
 <SettingsSection
   id="settings-player"
   title="Player"
@@ -58,6 +58,29 @@
         <div class="cherry-segmented" role="radiogroup" aria-label="Controls in video mode">
           {#each [{ value: true, label: 'Auto hide', icon: 'ph-eye-slash' }, { value: false, label: 'Always Show', icon: 'ph-eye' }] as option (option.label)}
             <button role="radio" aria-checked={($settingsStore.bigPlayerAutoHide !== false) === option.value} onclick={() => updateSettings({ bigPlayerAutoHide: option.value })}>
+              <i class="ph {option.icon} text-sm leading-none" aria-hidden="true"></i>{option.label}
+            </button>
+          {/each}
+        </div>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap gap-x-6 gap-y-4">
+      <div>
+        <p class="mb-2 text-[12px] font-semibold text-zinc-200">Word-by-word lyrics</p>
+        <div class="cherry-segmented" role="radiogroup" aria-label="Word-by-word lyrics" title="Fill each word as it is sung, on songs with word timing">
+          {#each [{ value: true, label: 'On', icon: 'ph-text-aa' }, { value: false, label: 'Off', icon: 'ph-text-align-center' }] as option (option.label)}
+            <button role="radio" aria-checked={($settingsStore.lyricsWordTiming !== false) === option.value} onclick={() => updateSettings({ lyricsWordTiming: option.value })}>
+              <i class="ph {option.icon} text-sm leading-none" aria-hidden="true"></i>{option.label}
+            </button>
+          {/each}
+        </div>
+      </div>
+      <div>
+        <p class="mb-2 text-[12px] font-semibold text-zinc-200">Romanized lyrics</p>
+        <div class="cherry-segmented" role="radiogroup" aria-label="Romanized lyrics" title="Romaji under Japanese lyrics">
+          {#each [{ value: true, label: 'Show', icon: 'ph-translate' }, { value: false, label: 'Hide', icon: 'ph-eye-slash' }] as option (option.label)}
+            <button role="radio" aria-checked={!!$settingsStore.lyricsRomanized === option.value} onclick={() => updateSettings({ lyricsRomanized: option.value })}>
               <i class="ph {option.icon} text-sm leading-none" aria-hidden="true"></i>{option.label}
             </button>
           {/each}

@@ -90,6 +90,10 @@ export interface CherrySettings {
   /** Timed lyrics over the big player's video, like captions (its control
    *  row's lyrics button). */
   videoLyrics: boolean;
+  /** Fill synced lyrics word by word when the source times each word. */
+  lyricsWordTiming: boolean;
+  /** Show romanized lyrics (romaji, pinyin…) under each line when available. */
+  lyricsRomanized: boolean;
   /** Experimental: the redesigned player bar. */
   playerBarRedesign: boolean;
   /** Player buttons that can be hidden. */
@@ -163,6 +167,8 @@ export const DEFAULT_SETTINGS: CherrySettings = {
   visualizerEnabled: false,
   bigPlayerAutoHide: true,
   videoLyrics: true,
+  lyricsWordTiming: true,
+  lyricsRomanized: false,
   playerBarRedesign: false,
   playerShowPrev: true,
   playerShowShuffle: true,

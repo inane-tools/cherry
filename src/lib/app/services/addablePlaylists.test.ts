@@ -58,3 +58,16 @@ it('does not retain local ownership after changing brand channels', async () => 
   mocks.channel = 'other'; activeChannelStore.set({ pageId: 'other', name: 'Other' });
   await loadAddablePlaylists(); expect(get(addablePlaylistsStore)).toEqual([]);
 });
+
+it('fills in playlist art when the library loads after the editable list', async () => {
+  const { playlistStore } = await import('./playlists');
+  const library = playlistStore as unknown as import('svelte/store').Writable<Playlist[]>;
+  library.set([]);
+  mocks.getAddable.mockResolvedValueOnce([playlist('VLART'), { ...playlist('VLOWN'), thumbnails: [{ url: 'https://lh3.googleusercontent.com/own=w60-h60' }] }]);
+  await loadAddablePlaylists();
+  expect(get(addablePlaylistsStore)[0].thumbnails).toEqual([]);
+  const art = [{ url: 'https://lh3.googleusercontent.com/art=w120-h120', width: 120, height: 120 }];
+  library.set([{ ...playlist('VLART'), thumbnails: art }, { ...playlist('VLOWN'), thumbnails: art }]);
+  expect(get(addablePlaylistsStore).map(item => item.thumbnails)).toEqual([art, [{ url: 'https://lh3.googleusercontent.com/own=w60-h60' }]]);
+  library.set([]);
+});

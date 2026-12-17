@@ -4,6 +4,10 @@
   import { lyricsStore, activeLyricAt, retryLyrics } from '$lib/app/services/lyrics';
   import { playerStore, currentMediaElement } from '$lib/app/services/player';
   import { lyricProgress } from '$lib/ui/actions/lyricProgress';
+  import { settingsStore } from '$lib/app/services/settings';
+  import { lyricsReading, watchLyricsReading } from '$lib/app/services/lyricsRomaji';
+  // Romaji is read only while a lyrics view is on screen.
+  onDestroy(watchLyricsReading());
 
   // Lyrics over the big player's video, like captions: the current line,
   // filled in as it is sung, with the next one below at half size. Turned on and off with
@@ -14,6 +18,8 @@
 
   $: data = $lyricsStore.data;
   $: lines = data?.synced ? data.lines : [];
+  /** Romaji under the caption, when on and these lyrics are Japanese. */
+  $: readings = $settingsStore.lyricsRomanized && $lyricsReading?.lyrics === data ? $lyricsReading.lines : null;
   $: position = $playerStore.positionSeconds;
   $: active = activeLyricAt(data, position);
   /** The last line that has started (it may have ended: a gap before the next). */
@@ -88,7 +94,8 @@
           <p bind:offsetHeight={heights[i]} style={roleStyle(r, lift)} data-role={r}
             data-caption-line={r === 'current' ? '' : undefined} data-caption-next={r === 'next' ? '' : undefined}
             class="caption-line caption-shaded relative mx-auto w-fit max-w-full text-[26px] font-extrabold leading-tight tracking-[-0.01em] sm:text-[34px]">
-            <span class="caption-fill" use:lyricProgress={{ start: lines[i].startSeconds ?? 0, end: endOf(i, lines, $playerStore.durationSeconds), time: now, running: r === 'current' && playing }}>{lines[i].text}</span>
+            <span class="caption-fill" use:lyricProgress={{ start: lines[i].startSeconds ?? 0, end: endOf(i, lines, $playerStore.durationSeconds), time: now, running: r === 'current' && playing,
+              words: $settingsStore.lyricsWordTiming !== false ? lines[i].words : undefined }}>{lines[i].text}</span>{#if readings?.[i]}<span class="caption-romanized block" data-caption-romanized>{readings[i]?.romanized}</span>{/if}
           </p>
         </div>
       {/each}
@@ -131,4 +138,8 @@
     color: transparent;
   }
   .caption-note { font-size: 12px; color: rgb(255 255 255 / 0.85); }
+  .caption-romanized {
+    margin-top: 0.2em; font-size: 0.5em; font-weight: 700; color: rgb(255 255 255 / 0.85);
+    filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.9)) drop-shadow(0 2px 6px rgb(0 0 0 / 0.6));
+  }
 </style>
