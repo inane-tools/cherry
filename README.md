@@ -48,6 +48,8 @@ Get the latest version from [GitHub Releases](https://github.com/inane-tools/che
   a Flatpak remote that repackages Cherry’s own AppImage from each GitHub
   release, pinned by checksum, within minutes of the release:
 
+  [![Get it on FlatPark](https://flatpark.org/badges/get-it-on-flatpark.svg)](https://flatpark.org/apps/tools.inane.cherry.electron/)
+
   ```bash
   flatpak remote-add --if-not-exists --user flatpark https://dl.flatpark.org/flatpark.flatpakrepo
   flatpak install --user flatpark tools.inane.cherry.electron
