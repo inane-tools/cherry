@@ -42,7 +42,17 @@ export interface Track {
   isMusicVideo?: boolean;
 }
 
-export interface LyricLine { text: string; startSeconds?: number; endSeconds?: number }
+/** One timed piece of a line: a word or a syllable. `text` keeps the space
+ *  after it, so joining the words gives the line as sung. */
+export interface LyricWord { text: string; startSeconds: number; endSeconds: number; background?: boolean }
+/** A piece of a Japanese line with its romaji, shown under it (furigana-like).
+ *  `romanized` ends with a space where a new word starts after it. */
+export interface LyricReading { text: string; romanized?: string }
+export interface LyricLine {
+  text: string; startSeconds?: number; endSeconds?: number;
+  /** Word timing, when the source has it (enhanced LRC word tags). */
+  words?: LyricWord[];
+}
 export interface Lyrics { lines: LyricLine[]; synced: boolean; source?: string }
 export interface RadioEndpoint { videoId?: string; playlistId?: string; params?: string }
 

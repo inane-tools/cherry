@@ -3,7 +3,13 @@
   import { lyricHighlight } from '$lib/ui/actions/lyricHighlight';
   import { fly } from '$lib/ui/transitions';
   import { lyricsStore, activeLyricAt, retryLyrics } from '$lib/app/services/lyrics';
-  import { playerStore, seekTo } from '$lib/app/services/player';
+  import { playerStore, seekTo, currentMediaElement } from '$lib/app/services/player';
+  import { settingsStore } from '$lib/app/services/settings';
+  import { wordFill } from '$lib/ui/actions/wordFill';
+  import { lyricsReading, watchLyricsReading } from '$lib/app/services/lyricsRomaji';
+  // Romaji is read only while a lyrics view is on screen.
+  onDestroy(watchLyricsReading());
+  import type { LineReading } from '$lib/infra/romaji/romaji';
   import { playerExpanded } from '$lib/app/services/layout';
   import { choosePlayerPanel } from '$lib/app/services/playerPanel';
   import { overlayScrollbar } from '$lib/ui/actions/overlayScrollbar';
@@ -19,6 +25,12 @@
    *  first line and below the last. */
   $: centred = expanded && !compact && !!data?.synced;
   $: active = activeLyricAt(data, $playerStore.positionSeconds);
+  $: showWords = $settingsStore.lyricsWordTiming !== false;
+  /** Romaji per line, when it is on and these lyrics are Japanese (lyricsRomaji.ts). */
+  $: readings = $settingsStore.lyricsRomanized && $lyricsReading?.lyrics === data ? $lyricsReading.lines : null;
+  $: playing = $playerStore.status === 'playing';
+  /** The media clock, read every frame for a smooth fill (the store ticks a few times a second). */
+  const now = () => currentMediaElement()?.currentTime ?? $playerStore.positionSeconds;
   let lastActive = -1;
   let scrollFrame = 0;
   let manualUntil = 0;
@@ -53,6 +65,8 @@
   }
 </script>
 
+{#snippet pieces(read: NonNullable<LineReading>)}{#each read.reading as piece, p (p)}{#if piece.romanized}<ruby class="lyric-ruby" class:lyric-ruby-spaced={/\s$/.test(piece.romanized)} data-reading>{piece.text}<rt>{piece.romanized.trim()}</rt></ruby>{:else}{piece.text}{/if}{/each}{/snippet}
+
 <!-- The notes sit in the middle of the view (my-auto in its flex column),
      where the lyrics would be, not at the top. -->
 {#if expanded && $lyricsStore.status === 'loading' && !data}
@@ -67,11 +81,23 @@
     {#if centred}<div class="lyrics-edge" aria-hidden="true" data-lyrics-edge></div>{/if}
     {#if !data.synced && $lyricsStore.status === 'ready'}<p class="mb-5 text-xs text-zinc-400">Lyrics · Timing unavailable</p>{/if}
     {#each data.lines as line, index}
+      {@const read = readings?.[index] ?? null}
+      <!-- Romaji sits under each word (ruby); with the word fill on a line
+           that has word timing, it goes on a line of its own below. -->
+      {@const ruby = !!read && !(showWords && line.words)}
       {#if line.startSeconds !== undefined && data.synced}
         <button data-line={index} use:lyricHighlight={index === active} class="block w-full rounded-lg px-2 py-2 font-bold {compact ? 'text-[17px] leading-snug' : 'text-xl leading-relaxed sm:text-3xl'}"
-          aria-current={index === active ? 'true' : undefined} onclick={() => seekTo(line.startSeconds!)}>{line.text || '♪'}</button>
+          aria-current={index === active ? 'true' : undefined} onclick={() => seekTo(line.startSeconds!)}>
+          {#if showWords && line.words}
+            <!-- The line being sung fills word by word; the others keep the
+                 line's own colour. Words keep their trailing space. -->
+            <span class="lyric-words" class:lyric-words-active={index === active} data-lyric-words aria-hidden="true"
+              use:wordFill={{ words: line.words, time: now, running: index === active && playing }}>{#each line.words as word, w (w)}<span data-word class="lyric-word" class:lyric-word-bg={word.background}>{word.text}</span>{/each}</span><span class="sr-only">{line.text}</span>
+          {:else if ruby && read}{@render pieces(read)}{:else}{line.text || '♪'}{/if}
+          {#if read && !ruby}<span class="lyric-romanized block font-semibold" data-lyric-romanized>{read.romanized}</span>{/if}
+        </button>
       {:else}
-        <p class="py-1 font-semibold text-zinc-200 {compact ? 'text-[15px] leading-snug' : 'text-xl leading-relaxed sm:text-2xl'}">{line.text || '\u00a0'}</p>
+        <p class="py-1 font-semibold text-zinc-200 {compact ? 'text-[15px] leading-snug' : 'text-xl leading-relaxed sm:text-2xl'}">{#if read}{@render pieces(read)}{:else}{line.text || '\u00a0'}{/if}</p>
       {/if}
     {/each}
     {#if data.source}<p class="mt-8 text-[10px] text-zinc-400">{data.source}</p>{/if}
@@ -91,4 +117,19 @@
   /* Half the view less about half a line (text-3xl, relaxed, py-2), so the
      first and last lines can sit at the centre. */
   .lyrics-edge { height: max(2.5rem, calc(50cqh - 2rem)); flex: none; }
+  /* Sung part of each word in the accent, the rest in the resting colour,
+     sliced across line breaks so a wrapped word fills in reading order. */
+  .lyric-words-active .lyric-word {
+    --progress: 0%;
+    background-image: linear-gradient(90deg, var(--color-accent) var(--progress), var(--color-zinc-200) var(--progress));
+    -webkit-background-clip: text; background-clip: text;
+    -webkit-box-decoration-break: slice; box-decoration-break: slice;
+    color: transparent;
+  }
+  .lyric-word-bg { font-size: 0.72em; opacity: 0.8; }
+  /* Romaji under each word, like furigana below the line. */
+  .lyric-ruby { ruby-position: under; }
+  .lyric-ruby rt { font-size: 0.45em; font-weight: 600; line-height: 1.5; opacity: 0.7; }
+  .lyric-ruby-spaced { margin-inline-end: 0.3em; }
+  .lyric-romanized { margin-top: 0.15em; font-size: 0.6em; line-height: 1.35; opacity: 0.7; }
 </style>

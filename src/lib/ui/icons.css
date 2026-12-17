@@ -240,6 +240,15 @@
 .ph.ph-squares-four:before {
   content: "\e464";
 }
+.ph.ph-text-aa:before {
+  content: "\e6ee";
+}
+.ph.ph-text-align-center:before {
+  content: "\e480";
+}
+.ph.ph-translate:before {
+  content: "\e4a2";
+}
 .ph.ph-trash:before {
   content: "\e4a6";
 }
@@ -513,6 +522,15 @@
 }
 .ph-fill.ph-squares-four:before {
   content: "\e464";
+}
+.ph-fill.ph-text-aa:before {
+  content: "\e6ee";
+}
+.ph-fill.ph-text-align-center:before {
+  content: "\e480";
+}
+.ph-fill.ph-translate:before {
+  content: "\e4a2";
 }
 .ph-fill.ph-trash:before {
   content: "\e4a6";
@@ -1136,6 +1154,30 @@
 }
 .ph-duotone.ph-squares-four:after {
   content: "\e465";
+  margin-left: -1em;
+}
+.ph-duotone.ph-text-aa:before {
+  content: "\e6ee";
+  opacity: 0.2;
+}
+.ph-duotone.ph-text-aa:after {
+  content: "\e6ef";
+  margin-left: -1em;
+}
+.ph-duotone.ph-text-align-center:before {
+  content: "\e480";
+  opacity: 0.2;
+}
+.ph-duotone.ph-text-align-center:after {
+  content: "\e481";
+  margin-left: -1em;
+}
+.ph-duotone.ph-translate:before {
+  content: "\e4a2";
+  opacity: 0.2;
+}
+.ph-duotone.ph-translate:after {
+  content: "\e4a3";
   margin-left: -1em;
 }
 .ph-duotone.ph-trash:before {

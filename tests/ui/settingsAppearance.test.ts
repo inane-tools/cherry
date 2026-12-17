@@ -197,9 +197,9 @@ it('groups the window buttons with the playlist bar, without a Layout heading or
   expect(updateSettings).toHaveBeenCalledWith({ uiZoom: 1 });
 });
 
-it('lays Player out as headed switches and player bar buttons, with no helper text or lyrics settings', () => {
-  // Lyrics always come from LRCLIB, then YouTube Music; the player bar's
-  // lyrics button turns the line on and off.
+it('lays Player out as headed switches and player bar buttons, with no helper text or lyrics source settings', () => {
+  // The lyrics sources are fixed; the player bar's lyrics button turns the
+  // line on and off.
   expect(target.querySelector('[role="radiogroup"][aria-label="Lyrics source"]')).toBeNull();
   expect(target.querySelector('#settings-player [aria-label="Show lyrics when available"]')).toBeNull();
   expect(target.querySelector('#player-lyrics')).toBeNull();
@@ -212,13 +212,20 @@ it('lays Player out as headed switches and player bar buttons, with no helper te
   expect(radio('Controls in video mode', 'Auto hide').getAttribute('aria-checked')).toBe('true');
   radio('Controls in video mode', 'Always Show').click();
   expect(updateSettings).toHaveBeenCalledWith({ bigPlayerAutoHide: false });
+  // Word-by-word lyrics are on and romanized lyrics off by default.
+  expect(radio('Word-by-word lyrics', 'On').getAttribute('aria-checked')).toBe('true');
+  radio('Word-by-word lyrics', 'Off').click();
+  expect(updateSettings).toHaveBeenCalledWith({ lyricsWordTiming: false });
+  expect(radio('Romanized lyrics', 'Hide').getAttribute('aria-checked')).toBe('true');
+  radio('Romanized lyrics', 'Show').click();
+  expect(updateSettings).toHaveBeenCalledWith({ lyricsRomanized: true });
   // No uppercase group headings and no helper text: every heading matches
   // Appearance's, and the section has no small grey notes.
   const player = target.querySelector('#settings-player')!;
   expect(player.querySelector('h3.uppercase')).toBeNull();
   // (The section's one-line description under its title stays, as in every section.)
   expect([...player.querySelectorAll('.text-\\[11px\\].text-zinc-500')].map(p => p.textContent?.trim())).toEqual(['Video and player controls.']);
-  expect([...player.querySelectorAll('p.font-semibold')].map(p => p.textContent?.trim())).toEqual(['Video fit', 'Controls in video mode', 'Player bar buttons']);
+  expect([...player.querySelectorAll('p.font-semibold')].map(p => p.textContent?.trim())).toEqual(['Video fit', 'Controls in video mode', 'Word-by-word lyrics', 'Romanized lyrics', 'Player bar buttons']);
   expect(target.querySelector('#settings-experimental [aria-label="Redesigned big player"]')).toBeNull();
   const chip = (label: string) => [...target.querySelectorAll<HTMLButtonElement>('#settings-player button[aria-pressed]')]
     .find(button => button.textContent?.trim() === label)!;

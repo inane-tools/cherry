@@ -125,6 +125,10 @@
         { name: 'youtubei.js', use: 'YouTube / YouTube Music (Innertube) API', license: 'MIT', url: 'https://github.com/LuanRT/YouTube.js' },
         { name: 'hls.js', use: 'live station playback', license: 'Apache-2.0', url: 'https://github.com/video-dev/hls.js' },
         { name: 'dash.js', use: 'adaptive HD music videos', license: 'BSD-3-Clause', url: 'https://github.com/Dash-Industry-Forum/dash.js' },
+        { name: 'mpris-service (@jellybrick)', use: 'Linux media controls (MPRIS)', license: 'MIT', url: 'https://github.com/JellyBrick/mpris-service' },
+        { name: 'kuromoji.js (@patdx/kuromoji)', use: 'reading Japanese lyrics for romaji', license: 'Apache-2.0', url: 'https://github.com/patdx/kuromoji.js' },
+        { name: 'IPADIC', use: 'Japanese dictionary for romaji', license: 'NAIST-2003', url: 'https://github.com/taku910/mecab/tree/master/mecab-ipadic' },
+        { name: 'WanaKana', use: 'kana to romaji', license: 'MIT', url: 'https://github.com/WaniKani/WanaKana' },
         { name: 'Marked', use: 'Markdown release notes', license: 'MIT', url: 'https://github.com/markedjs/marked' },
         { name: 'DOMPurify', use: 'safe HTML release notes', license: 'Apache-2.0 OR MPL-2.0', url: 'https://github.com/cure53/DOMPurify' },
         { name: 'Lobe Icons', use: 'Contributor brand marks (inline SVG)', license: 'MIT', url: 'https://github.com/lobehub/lobe-icons' },
@@ -150,6 +154,7 @@
         </li>
       {/each}
     </ul>
+    <p class="mt-2 text-[10px] leading-relaxed text-zinc-500" data-license-note>The full license texts ship with Cherry, in its licenses folder (third-party-notices.txt and ipadic.txt).</p>
 
     <LyricsProviders {openExternal} />
   </SettingsSection>

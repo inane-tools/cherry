@@ -104,3 +104,9 @@ it('pushes the new position once after a burst of seeks', async () => {
   await vi.advanceTimersByTimeAsync(4101);
   expect(invoke).toHaveBeenCalledWith('discord_set_presence', expect.objectContaining({ payload: expect.objectContaining({ positionSecs: 42 }) }));
 });
+
+it('shows the song art large, not the queue\'s 120 px cover', async () => {
+  playerStore.update((s) => ({ ...s, track: { ...track, thumbnails: [{ url: 'https://lh3.googleusercontent.com/cover=w120-h120-l90-rj', width: 120, height: 120 }] } }));
+  await refreshDiscord();
+  expect(invoke).toHaveBeenCalledWith('discord_set_presence', expect.objectContaining({ payload: expect.objectContaining({ artwork: 'https://lh3.googleusercontent.com/cover=w512-h512-l90-rj' }) }));
+});

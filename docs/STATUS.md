@@ -1,13 +1,71 @@
 # Status
 
-Last updated 2026-12-12. Current release: **2.4.1 Wakkanai** (tag `v2.4.1`,
-pushed 2026-12-12; tag build pending at the time of writing).
-Test baseline (2026-12-12, Windows): typecheck clean; 659 unit + 190 UI + 112
+Last updated 2026-12-17. Current release: **2.4.1 Wakkanai** (tag `v2.4.1`,
+pushed 2026-12-12); **2.4.2** prepared (version, CHANGELOG, metainfo and
+docs/releases/2.4.2.md done; not committed or tagged).
+Test baseline (2026-12-17, Windows): typecheck clean; 683 unit + 194 UI + 112
 node tests passing, with 1 platform-only node test skipped (the Windows-only
-test on Linux, the KDE MPRIS test on Windows); `npm run test:smoke` passes.
+test on Linux, the KDE MPRIS test on Windows); `npm run test:smoke` last
+passed 2026-12-12 (not re-run for the 2.4.2 lyrics work).
 
 ## Done
 
+- 2.4.2 polish (2026-12-17):
+  - Licenses: `public/licenses/ipadic.txt` (NAIST/ICOT text from MeCab's
+    repository); build writes `licenses/third-party-notices.txt` (see
+    DECISIONS), `build/notices/@bufbuild__protobuf.txt` for the one bundled
+    package with no license file. About credits mpris-service, kuromoji.js,
+    IPADIC (NAIST-2003), WanaKana, and points to the licenses folder.
+  - Romaji only on screen: LyricsView and VideoLyrics call
+    `watchLyricsReading()`; only Japanese lines go to the worker; idle 30 s.
+  - Memory: caches checked, all bounded (lyrics/credits/streams/contexts 32,
+    theme 40, cache.ts 48); object URLs released. Nothing else changed.
+  - Discord art: `services/discordArt.ts` sizes Google art to 512 and picks
+    maxresdefault, hq720 or sddefault after checking it loads (else
+    hqdefault), cached per video; osStatus finds the art before reading state.
+  - Settings default playlist art: `addablePlaylists.ts` fills empty art
+    when `playlistStore` changes (the list was enriched only once, on load).
+  - Big player Queue: art beside the queue at >= 960 px wide, audio only
+    (`data-queue-layout="beside-art"`), same frame as the lyrics'.
+  - Logs: `logs/242-*.txt`, `logs/notices-build.txt`.
+- 2.4.2 lyrics (2026-12-17, unreleased; see DECISIONS):
+  - `videoTiming.ts`: reads the song/video `segmentMap` from /next wrappers
+    (`playlistPanelVideoWrapperRenderer.counterpart[0].segmentMap.segment`,
+    either orientation) and `retimeLyrics` moves whole lines (and their word
+    timing) onto the video. `getVideoTiming` (tracks.ts) reuses the player's
+    cached /next of the song. lyrics.ts in video mode: synced lyrics timed to
+    the video, else the album track's synced lyrics (song from `currentItem`;
+    LRCLIB synced, else YouTube's) retimed, else as before.
+  - Order (lyrics.ts): synced first. LRCLIB (`lyricsTiming.ts`: exact
+    `/api/get`, then `/api/search` by `baseTitle` with the same artist and
+    length within 2s, accepted by words vs YouTube's via `lyricsMatch`, Dice
+    bigrams >= 0.5, or by plain title when YouTube has none), then YouTube's
+    timed lyrics, then LRCLIB plain, then YouTube plain. A failed YouTube
+    request falls back to LRCLIB's plain text instead of an error.
+  - Word timing: `parseLrc` reads enhanced LRC word tags (`<mm:ss.xx>`, only
+    on a line with one line tag) into `LyricLine.words`. LyricsView fills
+    the active line's `[data-word]` spans (`actions/wordFill.ts`, one frame
+    loop per line; words `aria-hidden`, line text in `.sr-only`);
+    VideoLyrics' caption fill follows `wordsProgress`. Setting
+    `lyricsWordTiming` (default on).
+  - Romaji: `core/romaji.ts` (`readLine`: kuromoji tokens grouped into words
+    with their inflections, copula and helper verbs apart, は/へ/を as
+    wa/e/o, ー doubled; `hasJapanese` = some kana), worker
+    `infra/romaji/romajiWorker.ts` (@patdx/kuromoji, fetches `kuromoji/*.dat.gz`
+    from `document.baseURI`, gunzips with DecompressionStream), client
+    `infra/romaji/romaji.ts` (one worker, ended after 30 s idle),
+    service `services/lyricsRomaji.ts` (`lyricsReading` store keyed to the
+    Lyrics object, WeakMap cache, only with `lyricsRomanized` on). Vite
+    plugin `kuromojiDictionary` in vite.config.ts serves the dictionary in
+    dev and emits it to `dist/kuromoji/`. LyricsView shows `<ruby>` under
+    each word; with the word fill on a word-timed line, a romaji line below.
+    Checked in the browser pane against the dev server (dictionary load and
+    reading in ~0.3 s) and in a production build (12 files, 17 MB; worker
+    32 KB). Not checked in the packaged app (`cherry://app/kuromoji/`).
+  - Credits: LRCLIB, YouTube Music and a Romaji note in Lyrics providers;
+    kuromoji.js, IPADIC and WanaKana in the open source list;
+    `public/licenses/kuromoji.txt`.
+  - Logs: `logs/romaji-*.txt`, `logs/lyrics-*.txt`.
 - 2.4.1 Wakkanai (2026-12-12): the big player's view memory. The automatic
   Lyrics view (video on, song without a video) kept its "automatic" flags when
   the user clicked the Lyrics tab over it, so the next song with a video, or
@@ -1099,6 +1157,16 @@ test on Linux, the KDE MPRIS test on Windows); `npm run test:smoke` passes.
 
 ## Next
 
+- Before tagging 2.4.2: run `npm run test:smoke` and check romaji in the
+  packaged app (dictionary over `cherry://app/kuromoji/`), Discord art on a
+  music video, the Settings default playlist art and the big player's Queue
+  with art (not seen on screen; the browser pane stops at the disclaimer).
+- Verify the 2.4.2 lyrics work in the signed-in app (see Done): a music
+  video with an intro (captions should start after it), a "(feat. …)" song,
+  the About page's Lyrics providers text, and romaji on a Japanese song with
+  the switch on. The segment map could not be
+  seen signed out (YouTube sends no song/video pairs then), so its parsing
+  follows the response shape seen in public reports and fixtures only.
 - Check light mode across the 2.4 chrome changes. Nothing below was looked
   at in light mode: the solid title bar, sidebar, player bar and queue
   (`--chrome-behind`, `--chrome-edge`), banner and album-art title bar

@@ -1,7 +1,8 @@
 import { get, writable } from 'svelte/store';
-import type { Lyrics } from '$lib/core/models';
-import { getActiveChannel, getTrackLyrics } from '$lib/infra/ytmusic/InnertubeClient';
+import type { Lyrics, Track } from '$lib/core/models';
+import { getActiveChannel, getTrackLyrics, getVideoTiming, retimeLyrics } from '$lib/infra/ytmusic/InnertubeClient';
 import { lookupLyrics } from '$lib/infra/ytmusic/lyricsTiming';
+import { currentItem } from './queue';
 import { playerStore, videoMode } from './player';
 import { authStore } from './auth';
 import { activeChannelStore } from './account';
@@ -83,29 +84,64 @@ export function startLyrics(): () => void {
       const data = cache.get(next)!; lyricsStore.set({ status: data ? 'ready' : 'missing', data }); return;
     }
     lyricsStore.set({ status: 'loading', data: null });
+    // The album track behind the video being played (the queue keeps the song
+    // the user picked; the player swaps in its video).
+    const queued = get(currentItem)?.track;
     const load = async () => {
       if (video) {
-        const timed = lookup && track ? await lookupLyrics(track, duration).catch(() => null) : null;
+        const timed = lookup && track ? await lookupLyrics(track, duration, { reference: () => fromProvider() }).catch(() => null) : null;
         if (id !== generation) return null;
-        if (timed) return timed; // timed to the video, or plain
+        if (timed?.synced) return timed; // timed to the video itself
+        const moved = lookup ? await songLyricsOnVideo() : null;
+        if (id !== generation) return null;
+        if (moved) return moved;
+        if (timed) return timed; // plain
         const song = await fromProvider();
         return song ? withoutTiming(song) : null;
       }
       if (lookup && track) {
-        const preferred = await lookupLyrics(track, duration).catch(() => null);
+        // Any synced lyrics beat plain ones: LRCLIB's first, then YouTube
+        // Music's own timing, and only then plain text (LRCLIB's before
+        // YouTube's).
+        const preferred = await timedSongLyrics(track, duration, videoId);
         if (id !== generation) return null;
-        if (preferred) return preferred;
+        if (preferred?.synced) return preferred;
+        let youtube: Lyrics | null;
+        try { youtube = await fromProvider(); } catch (error) { if (preferred) return preferred; throw error; }
+        if (youtube?.synced) return youtube;
+        return preferred ?? youtube;
       }
       return fromProvider();
     };
-    /** YouTube Music's lyrics for this entry (cached per channel and video). */
-    const fromProvider = async (): Promise<Lyrics | null> => {
+    /** LRCLIB's lyrics for a song, checked against YouTube Music's words. */
+    const timedSongLyrics = (song: Track, length: number, songId: string): Promise<Lyrics | null> =>
+      lookupLyrics(song, length, { reference: () => fromProvider(songId).catch(() => null) }).catch(() => null);
+    /**
+     * Synced lyrics of the video's album track, moved onto the video with the
+     * segment map YouTube Music gives for the pair. Null without a map.
+     */
+    const songLyricsOnVideo = async (): Promise<Lyrics | null> => {
+      const songId = queued && queued.videoId !== videoId ? queued.videoId : undefined;
+      const timing = await getVideoTiming(videoId, songId, session).catch(() => null);
+      if (id !== generation || !timing) return null;
+      const song: Track = { ...timing.song, album: timing.song.album ?? (songId ? queued?.album : undefined) };
+      const length = song.durationSeconds ?? (songId ? queued?.durationSeconds : undefined) ?? 0;
+      // Only synced lyrics can be moved: plain LRCLIB text must not hide
+      // YouTube Music's timed lyrics for the song.
+      const external = length > 0 ? await timedSongLyrics(song, length, song.videoId) : null;
+      if (id !== generation) return null;
+      const lyrics = external?.synced ? external : await fromProvider(song.videoId).catch(() => null);
+      if (id !== generation || !lyrics) return null;
+      return retimeLyrics(lyrics, timing.segments, duration);
+    };
+    /** YouTube Music's lyrics for an entry (cached per channel and video). */
+    const fromProvider = async (lyricsId = videoId): Promise<Lyrics | null> => {
       let data: Lyrics | null = null;
       let failure: unknown;
-      const providerKey = `${getActiveChannel()}:${videoId}`;
+      const providerKey = `${getActiveChannel()}:${lyricsId}`;
       if (!force && providerCache.has(providerKey)) data = providerCache.get(providerKey)!;
       else {
-        try { data = await getTrackLyrics(videoId, session); } catch (error) { failure = error; }
+        try { data = await getTrackLyrics(lyricsId, session); } catch (error) { failure = error; }
         if (id !== generation) return null;
         if (!failure) {
           providerCache.set(providerKey, data);

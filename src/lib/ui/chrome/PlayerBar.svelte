@@ -412,16 +412,27 @@
     {/snippet}
     {#if !$videoMode || $expandedPlayerPanel !== 'art'}
       <!-- Over a video, Queue and Lyrics cover it (dimmed); the art beside the
-           lyrics is for audio only. -->
-      {@const besideArt = lyricsBesideArt && !$videoMode && $expandedPlayerPanel === 'lyrics'}
-      <!-- Lyrics beside the art need a wider column than the single-column
-           views (art 25rem with its padding, then the lyrics). -->
+           lyrics or the queue is for audio only. -->
+      {@const besideArt = lyricsBesideArt && !$videoMode && ($expandedPlayerPanel === 'lyrics' || $expandedPlayerPanel === 'queue')}
+      <!-- Lyrics or the queue beside the art need a wider column than the
+           single-column views (art 25rem with its padding, then the list). -->
       <div class="mx-auto mb-6 flex min-h-0 w-full {besideArt ? 'max-w-[68rem]' : 'max-w-2xl'} flex-1 flex-col overflow-hidden sm:mb-8">
         {#key $expandedPlayerPanel}
           <div in:fade={{ duration: 160 }} class="flex min-h-0 flex-1 flex-col">
             {#if $expandedPlayerPanel === 'art'}
               <div class="art-frame flex min-h-0 flex-1 items-center justify-center px-6 py-4">
                 {@render squareArt()}
+              </div>
+            {:else if $expandedPlayerPanel === 'queue' && besideArt}
+              <!-- Same frame as the lyrics' art, so switching between the two keeps it in place. -->
+              <div class="flex min-h-0 flex-1 items-stretch gap-6" data-queue-layout="beside-art">
+                <div class="art-frame lyrics-art-frame flex min-h-0 shrink-0 items-center justify-center px-6 py-4" data-queue-art>
+                  {@render squareArt()}
+                </div>
+                <div class="flex min-h-0 min-w-0 flex-1 flex-col">
+                  <QueueHeader />
+                  <div use:overlayScrollbar class="cherry-overlay-scroll min-h-0 flex-1 px-3 pb-3"><QueueList /></div>
+                </div>
               </div>
             {:else if $expandedPlayerPanel === 'queue'}
               <QueueHeader />

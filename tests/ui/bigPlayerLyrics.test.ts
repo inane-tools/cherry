@@ -175,6 +175,22 @@ it('puts the art beside the lyrics on a wide window, at the Art view’s size', 
   expect(layout.closest('.max-w-\\[68rem\\]')).not.toBeNull();
 });
 
+it('puts the art beside the queue too when the window is wide enough', () => {
+  window.innerWidth = 1280;
+  const shell = open();
+  play('a');
+  expandedPlayerPanel.set('queue'); flushSync();
+  const layout = shell.querySelector('[data-queue-layout="beside-art"]')!;
+  expect(layout.querySelector('[data-queue-art].art-frame .player-square-art img')).not.toBeNull();
+  expect(layout.closest('.max-w-\\[68rem\\]')).not.toBeNull();
+  // Narrow: the queue alone, as before.
+  window.innerWidth = 800; window.dispatchEvent(new Event('resize')); flushSync();
+  expect(shell.querySelector('[data-queue-layout]')).toBeNull();
+  expect(shell.querySelector('.player-square-art')).toBeNull();
+  expect(shell.querySelector('.max-w-2xl')).not.toBeNull();
+  window.innerWidth = 1280;
+});
+
 it('keeps lyrics alone in one column on a narrow window', () => {
   window.innerWidth = 800;
   const shell = open();

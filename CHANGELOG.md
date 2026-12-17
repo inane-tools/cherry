@@ -6,6 +6,42 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.4.2] — 2026-12-17
+
+### Added
+
+- Romanized lyrics: Japanese lyrics get romaji right under each word, like
+  furigana (captions over a video show it under the line). Cherry reads the
+  Japanese itself, on your computer, with kuromoji.js; nothing is sent
+  anywhere, and some kanji readings can be wrong. Settings → Player →
+  Romanized lyrics (off).
+- Word-by-word lyrics: on lyrics that time each word (enhanced LRC), the line
+  being sung fills word by word, in the Lyrics view and in the captions over
+  a video. Settings → Player → Word-by-word lyrics (on).
+- The big player's Queue view shows the album art beside the queue when the
+  window is wide enough, like the Lyrics view.
+- The full license texts of the third-party software in Cherry now ship with
+  it, in its licenses folder.
+
+### Changed
+
+- Synced lyrics now always win over plain ones: YouTube Music's timed lyrics
+  are used before LRCLIB's plain text.
+
+### Fixed
+
+- Discord showed blurry art for some songs and music videos: it now gets the
+  song art at 512 px, and a music video's largest still that exists.
+- The default playlist menu in Settings showed no playlist art when the
+  library loaded after it.
+- Music videos get synced lyrics far more often: lyrics timed to the album
+  track are moved onto the video, past its intro or skits, when YouTube Music
+  says how the two line up.
+- Songs whose YouTube Music title carries extras such as "(feat. …)",
+  "(Remastered)" or "- Radio Edit" find their LRCLIB lyrics again. A match
+  found that way must have the same artist and length, and words that agree
+  with YouTube Music's.
+
 ## [2.4.1] — 2026-12-12
 
 Wakkanai.
