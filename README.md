@@ -3,6 +3,12 @@
 A YouTube Music desktop client for Windows, macOS and Linux, with a completely
 custom interface. Your music, my way.
 
+> ### ℹ️ This version of Cherry will be discontinued and delisted soon + other changes
+> Once the rust rewrite of Cherry goes up, both the Cherry 1.0 (tauri) & 2.0 (electron) will be discontinued and removed from download.
+> There will be one final version of the Electron app, that will have a note about this too, and that will disable the update function from it
+> inane.tools will also be rebranding to muimi.dev (.tools domains are expensive)
+> Rust version progress can be followed at: [Sakura](https://github.com/inane-tools/sakura)
+
 I didn’t like how YouTube Music looked or felt to use, and I couldn’t find an
 alternative I liked. So I made my own.
 
